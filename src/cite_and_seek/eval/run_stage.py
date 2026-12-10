@@ -20,11 +20,13 @@ from cite_and_seek.eval.golden import load_golden
 from cite_and_seek.eval.runinfo import (REPORTS_DIR, new_run_id, require_clean_tree,
                                         run_config, sha256_text, write_results)
 from cite_and_seek.eval.stats import proportion
-from cite_and_seek.generation import (CLOSED_BOOK_SYSTEM_PROMPT, DEFAULT_GENERATOR,
+from cite_and_seek.generation import (CLOSED_BOOK_SYSTEM_PROMPT, COST_LIMIT_USD, DEFAULT_GENERATOR,
                                       OLLAMA_NUM_CTX, OLLAMA_NUM_PREDICT, OLLAMA_PROBE_NUM_CTX,
-                                      PRICE_PER_MTOK, ContextOverflowError, GenerationError,
-                                      GeneratorSetupError, OllamaGenerator, generation_config,
-                                      make_generator)
+                                      OPENAI_CONTEXT_WINDOW, OPENAI_MAX_OUTPUT_TOKENS,
+                                      PRICE_PER_MTOK, ContextOverflowError, CostLimitError,
+                                      GenerationError, GeneratorSetupError, OllamaGenerator,
+                                      OpenAIGenerator, cost_usd, estimate_cost_usd,
+                                      generation_config, make_generator)
 
 
 def require_env_key(name: str) -> None:
@@ -39,6 +41,8 @@ def run_generation(final: bool, closed_book: bool = False,
     require_clean_tree()
     if generator_name == "haiku":
         require_env_key("ANTHROPIC_API_KEY")
+    if generator_name == "openai":
+        require_env_key("OPENAI_API_KEY")
     try:
         # Built first: a missing or changed local model stops the run before any work.
         generator = make_generator(generator_name, closed_book)
@@ -58,6 +62,14 @@ def run_generation(final: bool, closed_book: bool = False,
         generation["preflight"] = preflight_record(max_prompt)
         generator.warm_up()  # model load; outside every timing and every result row
         generation["warm_up"] = {"done": True, "excluded_from_results": True}
+    if isinstance(generator, OpenAIGenerator):
+        try:
+            # Every prompt is counted before any answer: too long or too costly stops the run here.
+            counts = generator.preflight(
+                [generator.prompt(q.question, hits) for q, hits in zip(questions, all_hits)])
+        except (ContextOverflowError, CostLimitError) as error:
+            sys.exit(f"refusing to run: {error}")
+        generation["preflight"] = openai_preflight_record(counts)
     run_id = new_run_id("closedbook" if closed_book else "run")
     detail_dir = REPORTS_DIR / run_id
     detail_dir.mkdir(parents=True, exist_ok=True)
@@ -85,10 +97,16 @@ def run_generation(final: bool, closed_book: bool = False,
             if answer:
                 row.update(text=answer.text, abstained=answer.abstained, model=answer.model,
                            input_tokens=answer.input_tokens, output_tokens=answer.output_tokens,
+                           cached_input_tokens=answer.cached_input_tokens,
+                           reasoning_tokens=answer.reasoning_tokens,
+                           cost_usd=cost_usd(answer.input_tokens, answer.output_tokens,
+                                            answer.cached_input_tokens, price),
                            request_id=answer.request_id)
             rows.append(row)
             handle.write(json.dumps(row) + "\n")
 
+    # The model ID each response reported, so a vendor-side change is visible in results/.
+    generation["response_models"] = sorted({r["model"] for r in rows if not r["error"]})
     extra = ({"closed_book": True, "k": 0,
               "closed_book_system_prompt_sha256": sha256_text(CLOSED_BOOK_SYSTEM_PROMPT)}
              if closed_book else {"closed_book": False, "k": DEFAULT_K})
@@ -116,6 +134,16 @@ def preflight_record(max_prompt: int) -> dict:
             "headroom_tokens": OLLAMA_NUM_CTX - max_prompt - OLLAMA_NUM_PREDICT,
             "counted_with_num_ctx": OLLAMA_PROBE_NUM_CTX,
             "check": "max_prompt_tokens + num_predict <= num_ctx, before any answer"}
+
+
+def openai_preflight_record(counts: list[int]) -> dict:
+    """What this run's OpenAI pre-flight measured: context fit and the cost bound it was allowed under."""
+    return {"max_prompt_tokens": max(counts),
+            "headroom_tokens": OPENAI_CONTEXT_WINDOW - max(counts) - OPENAI_MAX_OUTPUT_TOKENS,
+            "counted_with": "responses.input_tokens.count",
+            "check": "max_prompt_tokens + max_output_tokens <= context_window, before any answer",
+            "estimated_cost_usd_upper_bound": round(estimate_cost_usd(counts), 6),
+            "cost_limit_usd": COST_LIMIT_USD}
 
 
 def summarize(rows: list[dict], price: dict) -> dict:
@@ -173,8 +201,11 @@ def summarize(rows: list[dict], price: dict) -> dict:
         "usage": {
             "input_tokens": tokens_in,
             "output_tokens": tokens_out,
-            "cost_usd": round(tokens_in / 1e6 * price["input"]
-                              + tokens_out / 1e6 * price["output"], 6),
+            "cached_input_tokens": sum(r.get("cached_input_tokens", 0) for r in done),
+            "reasoning_tokens": sum(r.get("reasoning_tokens", 0) for r in done),
+            # Per-question cost_usd is in reports/runs/<run_id>/answers.jsonl.
+            "cost_usd": round(sum(cost_usd(r["input_tokens"], r["output_tokens"],
+                                         r.get("cached_input_tokens", 0), price) for r in done), 6),
         },
         # Per-question latency is in reports/runs/<run_id>/answers.jsonl (latency_s).
         "latency_s": {

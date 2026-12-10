@@ -1,4 +1,4 @@
-"""Generator interface: the Ollama default (decision 20) and Haiku (decision 9).
+"""Generator interface: the OpenAI default (decision 21), Ollama (decision 20), and Haiku (decision 9).
 
 Zero-shot: the prompt has no examples (L9 allows them only from the dev set,
 and adding them is a separate experiment).
@@ -10,6 +10,7 @@ from typing import Protocol
 
 import anthropic
 import httpx
+import openai
 
 from cite_and_seek.corpus import Chunk
 from cite_and_seek.retrieval import Hit
@@ -63,10 +64,27 @@ OLLAMA_NUM_CTX = size_num_ctx(FIXED_PROMPT_TOKENS, TOP_K_CHUNK_TOKENS)  # 5709 n
 OLLAMA_PROBE_NUM_CTX = 32768
 OLLAMA_TIMEOUT_S = 600.0
 
-GENERATORS = ("ollama", "haiku")
-DEFAULT_GENERATOR = "ollama"
-# USD per million tokens. Haiku: Anthropic list price as of 2026-10. Ollama runs locally.
-PRICE_PER_MTOK = {"haiku": {"input": 1.00, "output": 5.00},
+# Decision 21. The dated snapshot from the models list, never the gpt-5.4-mini alias,
+# which the vendor can repoint.
+OPENAI_MODEL_ID = "gpt-5.4-mini-2026-03-17"
+# Checked on the live API (2026-12-10): temperature is accepted only with reasoning
+# effort "none" (with "low" the API returns 400 "Unsupported parameter: 'temperature'").
+# Both are sent explicitly so a change of the server default cannot change the run.
+OPENAI_REASONING_EFFORT = "none"
+# Published limits for GPT-5.4 mini (OpenAI model page, 2026-12-10).
+OPENAI_CONTEXT_WINDOW = 400_000
+OPENAI_MAX_OUTPUT_TOKENS = MAX_TOKENS
+OPENAI_TIMEOUT_S = 120.0
+# Refuse any run whose upper-bound cost estimate exceeds this (decision 21).
+COST_LIMIT_USD = 3.00
+
+GENERATORS = ("openai", "ollama", "haiku")
+DEFAULT_GENERATOR = "openai"
+# USD per million tokens. Haiku: Anthropic list price as of 2026-10. OpenAI: published
+# GPT-5.4 mini price as of 2026-12-10; cached input is billed at its own rate.
+# Ollama runs locally.
+PRICE_PER_MTOK = {"openai": {"input": 0.75, "cached_input": 0.075, "output": 4.50},
+                  "haiku": {"input": 1.00, "output": 5.00},
                   "ollama": {"input": 0.0, "output": 0.0}}
 ABSTAIN_PREFIX = "ABSTAIN:"
 
@@ -91,6 +109,16 @@ class Answer:
     input_tokens: int
     output_tokens: int
     request_id: str | None
+    # Reported by OpenAI only; 0 elsewhere. cached is part of input, reasoning part of output.
+    cached_input_tokens: int = 0
+    reasoning_tokens: int = 0
+
+
+def cost_usd(input_tokens: int, output_tokens: int, cached_input_tokens: int, price: dict) -> float:
+    """Cost of one answer at the recorded prices; cached input at its own rate if it has one."""
+    cached = cached_input_tokens if "cached_input" in price else 0
+    return ((input_tokens - cached) * price["input"] + cached * price.get("cached_input", 0.0)
+            + output_tokens * price["output"]) / 1e6
 
 
 class GenerationError(RuntimeError):
@@ -99,6 +127,10 @@ class GenerationError(RuntimeError):
 
 class GeneratorSetupError(RuntimeError):
     """Raised before any question when the pinned local model is missing or changed."""
+
+
+class CostLimitError(RuntimeError):
+    """The run's upper-bound cost estimate exceeds COST_LIMIT_USD. Raised before any answer."""
 
 
 class ContextOverflowError(RuntimeError):
@@ -282,7 +314,99 @@ class ClosedBookOllamaGenerator(OllamaGenerator):
         return CLOSED_BOOK_SYSTEM_PROMPT, f"<question>\n{question}\n</question>"
 
 
+class OpenAIGenerator:
+    """GPT-5.4 mini through the OpenAI Responses API (decision 21).
+
+    Same system prompt and user message as the other generators, so only the model changes.
+    """
+
+    def __init__(self, client: openai.OpenAI | None = None) -> None:
+        try:
+            self.client = client or openai.OpenAI(timeout=OPENAI_TIMEOUT_S)
+        except openai.OpenAIError as error:  # no key: the message never contains one
+            raise GeneratorSetupError(
+                "OPENAI_API_KEY is not set (expected in .env at the repository root)") from error
+
+    def prompt(self, question: str, hits: list[Hit]) -> tuple[str, str]:
+        """(system, user) exactly as generate() sends them, so counts match what runs."""
+        return SYSTEM_PROMPT, build_user_message(question, hits)
+
+    def generate(self, question: str, hits: list[Hit]) -> Answer:
+        return self._complete(*self.prompt(question, hits))
+
+    def _request(self, system: str, user_message: str) -> dict:
+        """Every setting that shapes the answer, shared by counting and generation."""
+        return {"model": OPENAI_MODEL_ID, "instructions": system,
+                "input": [{"role": "user", "content": user_message}],
+                "reasoning": {"effort": OPENAI_REASONING_EFFORT},
+                # "disabled" makes an oversized prompt an error instead of silently dropping input.
+                "truncation": "disabled"}
+
+    def count_prompt_tokens(self, system: str, user_message: str) -> int:
+        """Exact input length from the API's token-count endpoint; no answer is generated."""
+        return self.client.responses.input_tokens.count(**self._request(system, user_message)).input_tokens
+
+    def preflight(self, prompts: list[tuple[str, str]]) -> list[int]:
+        """Count every prompt of the run; raise before any answer if one won't fit or the run costs too much.
+
+        Same rule as Ollama (decision 20): the largest prompt plus the full output
+        allowance must fit the context window. Returns the per-prompt counts.
+        """
+        counts = [self.count_prompt_tokens(*p) for p in prompts]
+        needed = max(counts) + OPENAI_MAX_OUTPUT_TOKENS
+        if needed > OPENAI_CONTEXT_WINDOW:
+            raise ContextOverflowError(
+                f"largest prompt is {max(counts)} tokens; with the {OPENAI_MAX_OUTPUT_TOKENS}-token "
+                f"output allowance it needs {needed}, but the context window is {OPENAI_CONTEXT_WINDOW}")
+        estimate = estimate_cost_usd(counts)
+        if estimate > COST_LIMIT_USD:
+            raise CostLimitError(
+                f"estimated cost ${estimate:.2f} for {len(counts)} prompts exceeds the "
+                f"${COST_LIMIT_USD:.2f} limit")
+        return counts
+
+    def _complete(self, system: str, user_message: str) -> Answer:
+        response = self.client.responses.create(
+            **self._request(system, user_message),
+            temperature=TEMPERATURE,
+            max_output_tokens=OPENAI_MAX_OUTPUT_TOKENS,
+            store=False,
+        )
+        if response.status != "completed":
+            reason = response.incomplete_details.reason if response.incomplete_details else None
+            raise GenerationError(
+                f"status={response.status} reason={reason} (request {response._request_id})")
+        usage = response.usage
+        text = response.output_text.strip()
+        return Answer(
+            text=text,
+            abstained=text.startswith(ABSTAIN_PREFIX),
+            model=response.model,  # the snapshot that actually answered; recorded per run
+            stop_reason=response.status,
+            input_tokens=usage.input_tokens,
+            output_tokens=usage.output_tokens,
+            request_id=response._request_id,
+            cached_input_tokens=usage.input_tokens_details.cached_tokens or 0,
+            reasoning_tokens=usage.output_tokens_details.reasoning_tokens or 0,
+        )
+
+
+class ClosedBookOpenAIGenerator(OpenAIGenerator):
+    def prompt(self, question: str, hits: list[Hit]) -> tuple[str, str]:
+        # hits are ignored by design: the baseline sees the question only.
+        return CLOSED_BOOK_SYSTEM_PROMPT, f"<question>\n{question}\n</question>"
+
+
+def estimate_cost_usd(prompt_tokens: list[int]) -> float:
+    """Upper bound for a run: every input token uncached, every answer at the full output cap."""
+    price = PRICE_PER_MTOK["openai"]
+    return (sum(prompt_tokens) * price["input"]
+            + len(prompt_tokens) * OPENAI_MAX_OUTPUT_TOKENS * price["output"]) / 1e6
+
+
 def make_generator(name: str = DEFAULT_GENERATOR, closed_book: bool = False) -> Generator:
+    if name == "openai":
+        return ClosedBookOpenAIGenerator() if closed_book else OpenAIGenerator()
     if name == "ollama":
         return ClosedBookOllamaGenerator() if closed_book else OllamaGenerator()
     if name == "haiku":
@@ -297,6 +421,13 @@ def generation_config(name: str = DEFAULT_GENERATOR) -> dict:
               "price_per_mtok_usd": PRICE_PER_MTOK[name]}
     if name == "haiku":
         return {"model": MODEL_ID, **common}
+    if name == "openai":
+        return {"model": OPENAI_MODEL_ID, "api": "responses",
+                "reasoning_effort": OPENAI_REASONING_EFFORT,
+                "temperature_note": "accepted only with reasoning effort none (live API, 2026-12-10)",
+                "max_output_tokens": OPENAI_MAX_OUTPUT_TOKENS, "truncation": "disabled",
+                "store": False, "context_window": OPENAI_CONTEXT_WINDOW,
+                "cost_limit_usd": COST_LIMIT_USD, **common}
     if name == "ollama":
         return {"model": OLLAMA_MODEL_TAG, "model_digest": OLLAMA_MODEL_DIGEST,
                 "seed": OLLAMA_SEED, "endpoint": "/api/chat", "num_ctx": OLLAMA_NUM_CTX,

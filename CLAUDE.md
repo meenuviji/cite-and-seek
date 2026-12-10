@@ -27,7 +27,7 @@ Objective: every component in the pipeline is justified by a measured result on 
 - Excluded: LangChain, LlamaIndex.
 
 ## Pending decisions (require human sign-off)
-LLM-as-judge model (vector store resolved in decision 5; generation LLM resolved in decision 20). When one arises, stop and present a comparison of industry-standard and free-tier options covering cost, latency, operational burden, and lock-in risk. Do not select unilaterally.
+LLM-as-judge model (vector store resolved in decision 5; generation LLM resolved in decision 21, which supersedes decision 20). When one arises, stop and present a comparison of industry-standard and free-tier options covering cost, latency, operational burden, and lock-in risk. Do not select unilaterally.
 
 ## Decision log
 @docs/decisions.md

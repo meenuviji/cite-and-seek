@@ -90,7 +90,8 @@ def run_config(generation: dict | None = None, **extra) -> dict:
         "machine": machine(),
         "versions": {"python": platform.python_version(),
                      **{name: version(name) for name in
-                        ("sentence-transformers", "numpy", "torch", "anthropic", "google-genai", "httpx")}},
+                        ("sentence-transformers", "numpy", "torch", "anthropic", "openai",
+                         "google-genai", "httpx")}},
         **extra,
     }
 

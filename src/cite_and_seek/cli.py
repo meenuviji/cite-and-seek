@@ -7,13 +7,15 @@ from pathlib import Path
 
 import anthropic
 import httpx
+import openai
 from dotenv import load_dotenv
 
 from cite_and_seek.corpus import load_corpus, load_tokenizer
 from cite_and_seek.embedding import MiniLMEmbedder
-from cite_and_seek.generation import (DEFAULT_GENERATOR, GENERATORS, ContextOverflowError,
-                                      GenerationError, GeneratorSetupError, OllamaGenerator,
-                                      make_generator)
+from cite_and_seek.generation import (DEFAULT_GENERATOR, GENERATORS, PRICE_PER_MTOK,
+                                      ContextOverflowError, CostLimitError, GenerationError,
+                                      GeneratorSetupError, OllamaGenerator, OpenAIGenerator,
+                                      cost_usd, make_generator)
 from cite_and_seek.retrieval import DenseRetriever, Hit, NumpyIndex
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -61,6 +63,13 @@ def ask(question: str, k: int, generator_name: str = DEFAULT_GENERATOR) -> None:
         except ContextOverflowError as error:
             sys.exit(f"refusing to answer: {error}")
         generator.warm_up()  # model load, kept out of the latency below
+    if isinstance(generator, OpenAIGenerator):
+        try:
+            generator.preflight([generator.prompt(question, hits)])
+        except (ContextOverflowError, CostLimitError) as error:
+            sys.exit(f"refusing to answer: {error}")
+        except openai.APIError as error:
+            sys.exit(f"OpenAI error during pre-flight: {type(error).__name__}")
     start = time.perf_counter()
     try:
         answer = generator.generate(question, hits)
@@ -75,20 +84,27 @@ def ask(question: str, k: int, generator_name: str = DEFAULT_GENERATOR) -> None:
         sys.exit(f"API connection error: {type(error).__name__}")
     except anthropic.AnthropicError as error:
         sys.exit(f"API client error: {type(error).__name__}")
+    except openai.APIStatusError as error:
+        sys.exit(f"OpenAI error: {type(error).__name__} (status {error.status_code}, "
+                 f"request {error.request_id})")
+    except openai.OpenAIError as error:
+        sys.exit(f"OpenAI client error: {type(error).__name__}")
     latency = time.perf_counter() - start
 
     print(answer.text)
     print("\nRetrieved:")
     for rank, hit in enumerate(hits, start=1):
         print(f"  [{rank}] {hit.score:.4f}  {citation(hit)}")
+    cost = cost_usd(answer.input_tokens, answer.output_tokens, answer.cached_input_tokens,
+                    PRICE_PER_MTOK[generator_name])
     print(f"\n{answer.model} | abstained={answer.abstained} | in {answer.input_tokens} "
-          f"/ out {answer.output_tokens} tokens | {latency:.2f}s"
+          f"/ out {answer.output_tokens} tokens | ${cost:.6f} | {latency:.2f}s"
           + (f" | request {answer.request_id}" if answer.request_id else ""))
 
 
 def add_generator_argument(command: argparse.ArgumentParser) -> None:
     command.add_argument("--generator", choices=GENERATORS, default=DEFAULT_GENERATOR,
-                         help=f"generation model (default {DEFAULT_GENERATOR}; decision 20)")
+                         help=f"generation model (default {DEFAULT_GENERATOR}; decision 21)")
 
 
 def main() -> None:
