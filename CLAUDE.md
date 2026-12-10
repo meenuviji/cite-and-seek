@@ -3,7 +3,7 @@
 Operating rules for Claude Code in this repository.
 
 ## Project
-Cite & Seek is an evaluation-first RAG system over a small, real, MIT-licensed ecommerce API codebase (Franklindot04/ecommerce-api). Corpus: source code, documentation, and synthetic incident reports grounded in that code. Out of scope: chat logs, diagrams, agents, fine-tuning.
+Cite & Seek is an evaluation-first RAG system over a small, real, MIT-licensed ecommerce API codebase (Franklindot04/ecommerce-api). Corpus: source code, documentation, and synthetic incident reports grounded in that code. Out of scope: chat logs, diagrams, fine-tuning. Agents: v2.0, not before v1.0 (decision 21).
 
 Objective: every component in the pipeline is justified by a measured result on a fixed evaluation set. The commit history is the experiment log.
 
@@ -40,6 +40,7 @@ LLM-as-judge model (vector store resolved in decision 5; generation LLM resolved
 - v0.4: Hybrid search and reranking, only if justified by measured improvement
 - v0.5: Cost and latency profiling, abstention behavior
 - v1.0: Deployment and experiment-log writeup
+- v2.0 (planned after v1.0): agentic search vs. RAG on the same model (GPT-5.4 mini, decision 21); v1.0's RAG results are the RAG arm
 
 Work only on the current checkpoint. Do not build ahead.
 
