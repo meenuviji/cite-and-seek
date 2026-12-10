@@ -16,7 +16,7 @@ from cite_and_seek.eval.judge import (JUDGE_MODEL_ID, JUDGE_SYSTEM_PROMPT, JUDGE
 from cite_and_seek.eval.run_stage import require_env_key
 from cite_and_seek.eval.runinfo import (REPORTS_DIR, RESULTS_DIR, new_run_id, require_clean_tree,
                                         run_config, sha256_text, write_results)
-from cite_and_seek.eval.stats import mean_with_ci, proportion
+from cite_and_seek.eval.stats import newcombe_paired, proportion
 
 CALIBRATION = "uncalibrated"
 OUTCOMES = (*LABELS, "abstained", "generation_error", "judge_error")
@@ -27,6 +27,11 @@ def latest_run_id(stage: str) -> str:
     if not runs:
         sys.exit(f"no results/*-{stage}-*.json to judge")
     return json.loads(runs[-1].read_text(encoding="utf-8"))["run_id"]
+
+
+def source_stage(source_run: str) -> str | None:
+    path = RESULTS_DIR / f"{source_run}.json"
+    return json.loads(path.read_text(encoding="utf-8"))["stage"] if path.is_file() else None
 
 
 def source_generation(source_run: str) -> dict | None:
@@ -43,7 +48,7 @@ def judge_identity(source_run: str) -> dict:
 
 
 def run_judge(source_run: str | None, closed_book: bool, final: bool,
-              resume: str | None = None) -> None:
+              resume: str | None = None, knowledge: bool = False) -> None:
     require_clean_tree()
     require_env_key("GEMINI_API_KEY")
     if resume:
@@ -51,7 +56,8 @@ def run_judge(source_run: str | None, closed_book: bool, final: bool,
         source_run = meta["source_run_id"]
         if meta != judge_identity(source_run):
             sys.exit(f"cannot resume {resume}: judge model, temperature, or prompt changed")
-    source_run = source_run or latest_run_id("closedbook" if closed_book else "run")
+    source_run = source_run or latest_run_id(
+        "knowledge" if knowledge else "closedbook" if closed_book else "run")
     answers_path = REPORTS_DIR / source_run / "answers.jsonl"
     if not answers_path.is_file():
         sys.exit(f"no answers for {source_run} in reports/runs/")
@@ -107,7 +113,8 @@ def run_judge(source_run: str | None, closed_book: bool, final: bool,
         "run_id": run_id,
         "stage": "judge",
         "source_run_id": source_run,
-        "source_closed_book": closed_book,
+        "source_closed_book": closed_book or knowledge,
+        "source_stage": source_stage(source_run),
         "split": "held_out" if final else "tuning",
         "calibration": CALIBRATION,
         # The judged answers' generator, not the code default (source runs may predate decision 20).
@@ -159,12 +166,14 @@ def rag_gain(rag_judge: dict, closed_judge: dict) -> dict:
 
     ids = sorted({i for ids in rag_judge["ids_by_outcome"].values() for i in ids})
     rag, closed = correct_ids(rag_judge), correct_ids(closed_judge)
-    differences = [float(i in rag) - float(i in closed) for i in ids]
+    both = len(rag & closed)
+    only_rag, only_closed = len(rag - closed), len(closed - rag)
+    neither = len(ids) - both - only_rag - only_closed
     return {
         "n": len(ids),
-        "rag_correct": len(rag),
-        "closed_book_correct": len(closed),
-        "difference": mean_with_ci(differences),
+        "rag_correct": proportion(len(rag), len(ids)),
+        "closed_book_correct": proportion(len(closed), len(ids)),
+        "difference": newcombe_paired(both, only_rag, only_closed, neither),
         "only_rag_correct": len(rag - closed),
         "only_closed_book_correct": len(closed - rag),
         "calibration": CALIBRATION,

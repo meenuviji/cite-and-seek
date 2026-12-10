@@ -134,11 +134,16 @@ def main() -> None:
                                           help="use the held-out split (once, at v1.0)")
     add_generator_argument(split_commands["run"])
     split_commands["run"].add_argument("--closed-book", action="store_true",
-                                       help="closed-book baseline: no retrieved chunks (L13)")
+                                       help="closed-book, abstention variant: no chunks (L13)")
+    split_commands["run"].add_argument("--closed-book-knowledge", action="store_true",
+                                       help="closed-book, own-knowledge variant: no chunks, "
+                                            "no abstention rule (decision 22)")
     split_commands["judge"].add_argument("--run", dest="source_run",
                                          help="run_id to judge (default: latest run)")
     split_commands["judge"].add_argument("--closed-book", action="store_true",
                                          help="default to the latest closed-book run")
+    split_commands["judge"].add_argument("--closed-book-knowledge", action="store_true",
+                                         help="default to the latest closed-book knowledge run")
     split_commands["judge"].add_argument("--resume", metavar="JUDGE_RUN_ID",
                                          help="continue an interrupted judge run with the same judge")
     eval_commands.add_parser("incidents", help="incident retrieval with leave-one-out by file")
@@ -176,11 +181,12 @@ def run_eval(args: argparse.Namespace) -> None:
     elif args.eval_command == "run":
         from cite_and_seek.eval.run_stage import run_generation
 
-        run_generation(args.final, args.closed_book, args.generator)
+        run_generation(args.final, args.closed_book, args.generator, args.closed_book_knowledge)
     elif args.eval_command == "judge":
         from cite_and_seek.eval.judge_stage import run_judge
 
-        run_judge(args.source_run, args.closed_book, args.final, args.resume)
+        run_judge(args.source_run, args.closed_book, args.final, args.resume,
+                  args.closed_book_knowledge)
     elif args.eval_command == "incidents":
         from cite_and_seek.eval.incidents_eval import run_incidents
 

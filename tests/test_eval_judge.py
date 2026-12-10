@@ -39,9 +39,33 @@ def test_rag_gain_is_paired():
     closed = {"ids_by_outcome": {"correct": ["b", "c"], "partial": [], "incorrect": ["a"], "abstained": ["d"],
                                  "generation_error": [], "judge_error": []}}
     gain = rag_gain(rag, closed)
-    assert (gain["n"], gain["rag_correct"], gain["closed_book_correct"]) == (4, 2, 2)
+    assert gain["n"] == 4
+    assert (gain["rag_correct"]["count"], gain["closed_book_correct"]["count"]) == (2, 2)
     assert (gain["only_rag_correct"], gain["only_closed_book_correct"]) == (1, 1)
-    assert gain["difference"]["mean"] == 0.0
+    assert gain["difference"]["difference"] == 0.0
+    assert gain["difference"]["interval"] == "newcombe_paired_score"
+    assert gain["difference"]["counts"] == {"both": 1, "only_first": 1, "only_second": 1, "neither": 1}
+
+
+def test_newcombe_matches_published_example():
+    # Fagerland, Lydersen & Laake (2014), Stat Med 33:2850, airway hyper-responsiveness
+    # example: a=1, b=1, c=7, d=12; Newcombe hybrid score interval -0.507 to -0.026.
+    from cite_and_seek.eval.stats import newcombe_paired
+
+    r = newcombe_paired(1, 1, 7, 12)
+    assert round(r["difference"], 3) == -0.286
+    assert [round(x, 3) for x in r["ci95"]] == [-0.507, -0.026]
+
+
+def test_newcombe_with_one_variant_never_correct():
+    from cite_and_seek.eval.stats import newcombe_paired, wilson
+
+    r = newcombe_paired(0, 23, 0, 13)  # phi is undefined (empty margin) and taken as 0
+    assert r["difference"] == 23 / 36
+    assert r["ci95"][0] < 23 / 36 < r["ci95"][1] and -1 <= r["ci95"][0] and r["ci95"][1] <= 1
+    # With the second proportion at 0 (and phi 0), the upper bound reduces to the first
+    # proportion's upper Wilson bound.
+    assert round(r["ci95"][1], 6) == round(wilson(23, 36)[1], 6)
 
 
 def test_closed_book_sends_question_only():

@@ -20,7 +20,8 @@ from cite_and_seek.eval.golden import load_golden
 from cite_and_seek.eval.runinfo import (REPORTS_DIR, new_run_id, require_clean_tree,
                                         run_config, sha256_text, write_results)
 from cite_and_seek.eval.stats import proportion
-from cite_and_seek.generation import (CLOSED_BOOK_SYSTEM_PROMPT, COST_LIMIT_USD, DEFAULT_GENERATOR,
+from cite_and_seek.generation import (CLOSED_BOOK_KNOWLEDGE_SYSTEM_PROMPT, CLOSED_BOOK_SYSTEM_PROMPT,
+                                      COST_LIMIT_USD, DEFAULT_GENERATOR,
                                       OLLAMA_NUM_CTX, OLLAMA_NUM_PREDICT, OLLAMA_PROBE_NUM_CTX,
                                       OPENAI_CONTEXT_WINDOW, OPENAI_MAX_OUTPUT_TOKENS,
                                       PRICE_PER_MTOK, ContextOverflowError, CostLimitError,
@@ -36,8 +37,17 @@ def require_env_key(name: str) -> None:
         sys.exit(f"{name} is not set (expected in .env at the repository root)")
 
 
+def run_stage_name(closed_book: bool, knowledge: bool) -> str:
+    """Each variant has its own stage, so `latest` never mixes them (decision 22)."""
+    return "knowledge" if knowledge else "closedbook" if closed_book else "run"
+
+
 def run_generation(final: bool, closed_book: bool = False,
-                   generator_name: str = DEFAULT_GENERATOR) -> None:
+                   generator_name: str = DEFAULT_GENERATOR, knowledge: bool = False) -> None:
+    if closed_book and knowledge:
+        sys.exit("choose one closed-book variant: --closed-book or --closed-book-knowledge")
+    stage = run_stage_name(closed_book, knowledge)
+    closed_book = closed_book or knowledge  # both variants retrieve nothing
     require_clean_tree()
     if generator_name == "haiku":
         require_env_key("ANTHROPIC_API_KEY")
@@ -45,8 +55,8 @@ def run_generation(final: bool, closed_book: bool = False,
         require_env_key("OPENAI_API_KEY")
     try:
         # Built first: a missing or changed local model stops the run before any work.
-        generator = make_generator(generator_name, closed_book)
-    except GeneratorSetupError as error:
+        generator = make_generator(generator_name, closed_book, knowledge)
+    except (GeneratorSetupError, ValueError) as error:
         sys.exit(str(error))
     generation = generation_config(generator_name)
     price = PRICE_PER_MTOK[generator_name]
@@ -70,7 +80,7 @@ def run_generation(final: bool, closed_book: bool = False,
         except (ContextOverflowError, CostLimitError) as error:
             sys.exit(f"refusing to run: {error}")
         generation["preflight"] = openai_preflight_record(counts)
-    run_id = new_run_id("closedbook" if closed_book else "run")
+    run_id = new_run_id(stage)
     detail_dir = REPORTS_DIR / run_id
     detail_dir.mkdir(parents=True, exist_ok=True)
 
@@ -107,10 +117,15 @@ def run_generation(final: bool, closed_book: bool = False,
 
     # The model ID each response reported, so a vendor-side change is visible in results/.
     generation["response_models"] = sorted({r["model"] for r in rows if not r["error"]})
-    extra = ({"closed_book": True, "k": 0,
-              "closed_book_system_prompt_sha256": sha256_text(CLOSED_BOOK_SYSTEM_PROMPT)}
-             if closed_book else {"closed_book": False, "k": DEFAULT_K})
-    payload = {"run_id": run_id, "stage": "closedbook" if closed_book else "run",
+    if knowledge:
+        extra = {"closed_book": True, "closed_book_variant": "knowledge", "k": 0,
+                 "closed_book_system_prompt_sha256": sha256_text(CLOSED_BOOK_KNOWLEDGE_SYSTEM_PROMPT)}
+    elif closed_book:
+        extra = {"closed_book": True, "closed_book_variant": "abstain", "k": 0,
+                 "closed_book_system_prompt_sha256": sha256_text(CLOSED_BOOK_SYSTEM_PROMPT)}
+    else:
+        extra = {"closed_book": False, "k": DEFAULT_K}
+    payload = {"run_id": run_id, "stage": stage,
                "split": "held_out" if final else "tuning",
                "config": run_config(generation=generation, price_per_mtok_usd=price, **extra),
                **summarize(rows, price)}

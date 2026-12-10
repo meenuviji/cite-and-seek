@@ -196,6 +196,16 @@ The total is 5709 tokens, rounded up to the next multiple of 1024: `num_ctx` = 6
 - GPT-5.4 mini knows more than a 7B model in closed-book mode, so the RAG gain over closed-book (L13) may look smaller than it would with the Ollama generator.
 **Status:** accepted
 
+## 22. Closed-book baseline correction (L13)
+**Decision:** The closed-book baseline has two variants, both on the same model, snapshot, and settings as the RAG run, and neither sees retrieved chunks.
+- **Abstention variant** (the original L13 run, kept unchanged, `--closed-book`): its prompt tells the model to abstain unless it knows the answer. It is reported as abstention discipline: how often the model refuses without evidence, as raw counts on answerable and unanswerable questions. It is no longer the reference for RAG gain.
+- **Knowledge variant** (new, `--closed-book-knowledge`, stage `knowledge`): its prompt names the repository (Franklindot04/ecommerce-api) and tells the model to answer from its own knowledge, with no abstention rule and no citation rule. The user message is the same `<question>` block as the abstention variant. It is judged by the same judge (`gemini-3.6-flash`, decision 14) with the same prompt.
+
+RAG gain is reported against the knowledge variant. Both gain rows, against each variant, are reported as a paired difference in correct rate over the answerable tuning-split questions. Each has a Newcombe hybrid score interval (Newcombe 1998, method 10, built from the Wilson interval of each rate), and beside it the counts of questions only RAG got right and only the closed-book variant got right. Each correct rate is reported with raw counts and a 95% Wilson interval. The Newcombe implementation reproduces the published interval for the Fagerland, Lydersen, and Laake (2014) paired example (−0.507 to −0.026).
+**Reason:** In the official v0.2 run, the abstention variant abstained on all 36 answerable questions. It therefore measured the abstention instruction, not the model's knowledge, and "RAG gain over closed-book" was a comparison against zero. The repository is named because the model cannot use what it knows about a codebase it is not told the name of. Without the name, a low score could again reflect the prompt instead of the model's knowledge. The knowledge variant is the strongest honest closed-book baseline, and it is the contamination guard decision 14 relies on.
+**Scope:** The knowledge variant is implemented for the official generator (`openai`) only. The judge grades answerable questions only, as for every run. On unanswerable questions, the knowledge variant's answers are reported only as a count of questions it answered instead of abstaining.
+**Status:** accepted
+
 ## Leakage controls
 Each control lists its status and the point where it is implemented.
 
@@ -213,6 +223,6 @@ Each control lists its status and the point where it is implemented.
 | L10 | Fixed-seed stratified 80/20 split of golden IDs into a tuning split and a held-out split, IDs only. v0.3 to v0.5 use the tuning split only; the held-out split runs once at v1.0. | v0.2, before any tuning | accepted |
 | L11 | Each experiment's variants and target metric are preregistered in this file before running; every run is logged. | v0.3 onward | accepted |
 | L12 | The grader reports each dev query's maximum embedding similarity to any golden question, scores only. | v0.2 | accepted |
-| L13 | Closed-book baseline: the generation LLM answers golden questions with no retrieval; RAG gain is reported relative to it. | v0.2 | accepted |
+| L13 | Closed-book baseline: the generation LLM answers golden questions with no retrieval; RAG gain is reported relative to it. Corrected by decision 22: RAG gain is reported against the knowledge variant; the abstention variant is reported as abstention discipline. | v0.2 | accepted |
 | L14 | Read deny on `/reports/**`. Per-question reports contain golden questions, answers, and judge reasons, so the agent cannot read them. | v0.2 Commit A | accepted |
 | L15 | Only aggregate metrics and run configuration are committed, to `results/`: no question text, answers, or judge reasons, and question IDs only where needed. | v0.2 | accepted |

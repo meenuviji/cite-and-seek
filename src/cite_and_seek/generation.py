@@ -212,6 +212,13 @@ ABSTAIN: <one sentence stating what information is missing>
 Do not combine an abstention with a partial answer.
 2. Otherwise, answer directly and concisely."""
 
+# Closed-book knowledge variant (decision 22, correcting L13): same model and settings,
+# no retrieved chunks, no abstention rule, no citation rule. The repository is named
+# so the model can use whatever it knows about it; this is the strongest honest
+# closed-book baseline. The abstention variant above is kept and reported as
+# abstention discipline.
+CLOSED_BOOK_KNOWLEDGE_SYSTEM_PROMPT = """You answer questions about the source code and documentation of the open-source ecommerce API in the GitHub repository Franklindot04/ecommerce-api. No code or documentation is provided with the question. Answer from your own knowledge, directly and concisely."""
+
 
 class ClosedBookHaikuGenerator(HaikuGenerator):
     def generate(self, question: str, hits: list[Hit]) -> Answer:
@@ -397,6 +404,12 @@ class ClosedBookOpenAIGenerator(OpenAIGenerator):
         return CLOSED_BOOK_SYSTEM_PROMPT, f"<question>\n{question}\n</question>"
 
 
+class ClosedBookKnowledgeOpenAIGenerator(OpenAIGenerator):
+    def prompt(self, question: str, hits: list[Hit]) -> tuple[str, str]:
+        # Same user message as the abstention variant; only the system prompt differs.
+        return CLOSED_BOOK_KNOWLEDGE_SYSTEM_PROMPT, f"<question>\n{question}\n</question>"
+
+
 def estimate_cost_usd(prompt_tokens: list[int]) -> float:
     """Upper bound for a run: every input token uncached, every answer at the full output cap."""
     price = PRICE_PER_MTOK["openai"]
@@ -404,7 +417,13 @@ def estimate_cost_usd(prompt_tokens: list[int]) -> float:
             + len(prompt_tokens) * OPENAI_MAX_OUTPUT_TOKENS * price["output"]) / 1e6
 
 
-def make_generator(name: str = DEFAULT_GENERATOR, closed_book: bool = False) -> Generator:
+def make_generator(name: str = DEFAULT_GENERATOR, closed_book: bool = False,
+                   knowledge: bool = False) -> Generator:
+    if knowledge:
+        # Built for the official generator only (decision 22).
+        if name != "openai":
+            raise ValueError("the closed-book knowledge variant is implemented for openai only")
+        return ClosedBookKnowledgeOpenAIGenerator()
     if name == "openai":
         return ClosedBookOpenAIGenerator() if closed_book else OpenAIGenerator()
     if name == "ollama":

@@ -8,9 +8,11 @@ import pytest
 
 from cite_and_seek.generation import (COST_LIMIT_USD, DEFAULT_GENERATOR, OPENAI_CONTEXT_WINDOW,
                                       OPENAI_MAX_OUTPUT_TOKENS, OPENAI_MODEL_ID, PRICE_PER_MTOK,
+                                      CLOSED_BOOK_KNOWLEDGE_SYSTEM_PROMPT, CLOSED_BOOK_SYSTEM_PROMPT,
+                                      ClosedBookKnowledgeOpenAIGenerator,
                                       ClosedBookOpenAIGenerator, ContextOverflowError,
                                       CostLimitError, GenerationError, OpenAIGenerator, cost_usd,
-                                      estimate_cost_usd, generation_config)
+                                      estimate_cost_usd, generation_config, make_generator)
 
 
 def response(text: str, status: str = "completed", reason: str | None = None,
@@ -67,6 +69,27 @@ def test_closed_book_sends_no_chunks():
     ClosedBookOpenAIGenerator(fake_openai(response("ABSTAIN: x"), sent=sent)).generate("Q?", ["ignored"])
     _, body = sent[0]
     assert "<context>" not in body["input"][0]["content"]
+
+
+def test_knowledge_variant_names_repo_without_abstention_or_citation_rules():
+    # Decision 22: the strongest honest closed-book baseline.
+    sent = []
+    generator = ClosedBookKnowledgeOpenAIGenerator(fake_openai(response("It hashes them."), sent=sent))
+    system, user = generator.prompt("Q?", ["ignored"])
+    assert system == CLOSED_BOOK_KNOWLEDGE_SYSTEM_PROMPT
+    assert "Franklindot04/ecommerce-api" in system
+    assert "ABSTAIN" not in system and "Cite" not in system and "cite" not in system
+    # Same user message as the abstention variant; only the system prompt differs.
+    assert user == ClosedBookOpenAIGenerator.prompt(generator, "Q?", []) [1]
+    assert CLOSED_BOOK_SYSTEM_PROMPT != system
+    generator.generate("Q?", ["ignored"])
+    _, body = sent[0]
+    assert "<context>" not in json.dumps(body["input"])
+
+
+def test_knowledge_variant_only_for_openai():
+    with pytest.raises(ValueError):
+        make_generator("ollama", knowledge=True)
 
 
 def test_preflight_counts_with_the_generation_settings():
