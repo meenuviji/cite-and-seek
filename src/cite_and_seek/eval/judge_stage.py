@@ -29,6 +29,13 @@ def latest_run_id(stage: str) -> str:
     return json.loads(runs[-1].read_text(encoding="utf-8"))["run_id"]
 
 
+def source_generation(source_run: str) -> dict | None:
+    path = RESULTS_DIR / f"{source_run}.json"
+    if not path.is_file():
+        return None
+    return json.loads(path.read_text(encoding="utf-8"))["config"]["generation"]
+
+
 def judge_identity(source_run: str) -> dict:
     """What must match for a resumed run to stay one consistent judgment."""
     return {"source_run_id": source_run, "model": JUDGE_MODEL_ID,
@@ -103,7 +110,8 @@ def run_judge(source_run: str | None, closed_book: bool, final: bool,
         "source_closed_book": closed_book,
         "split": "held_out" if final else "tuning",
         "calibration": CALIBRATION,
-        "config": run_config(judge={"model": JUDGE_MODEL_ID, "temperature": JUDGE_TEMPERATURE,
+        # The judged answers' generator, not the code default (source runs may predate decision 20).
+        "config": run_config(generation=source_generation(source_run), judge={"model": JUDGE_MODEL_ID, "temperature": JUDGE_TEMPERATURE,
                                     "response": "json_schema",
                                     "system_prompt_sha256": sha256_text(JUDGE_SYSTEM_PROMPT),
                                     "inputs": "question, ground_truth_answer, expected_facts, candidate"}),

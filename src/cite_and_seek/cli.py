@@ -6,11 +6,14 @@ import time
 from pathlib import Path
 
 import anthropic
+import httpx
 from dotenv import load_dotenv
 
 from cite_and_seek.corpus import load_corpus, load_tokenizer
 from cite_and_seek.embedding import MiniLMEmbedder
-from cite_and_seek.generation import GenerationError, HaikuGenerator
+from cite_and_seek.generation import (DEFAULT_GENERATOR, GENERATORS, ContextOverflowError,
+                                      GenerationError, GeneratorSetupError, OllamaGenerator,
+                                      make_generator)
 from cite_and_seek.retrieval import DenseRetriever, Hit, NumpyIndex
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -44,15 +47,27 @@ def search(question: str, k: int) -> None:
         print()
 
 
-def ask(question: str, k: int) -> None:
+def ask(question: str, k: int, generator_name: str = DEFAULT_GENERATOR) -> None:
     # The API key is loaded into the environment at runtime only; it is never printed.
     load_dotenv(REPO_ROOT / ".env")
+    try:
+        generator = make_generator(generator_name)
+    except GeneratorSetupError as error:
+        sys.exit(str(error))
     hits = build_retriever().search(question, k)
+    if isinstance(generator, OllamaGenerator):
+        try:
+            generator.preflight([generator.prompt(question, hits)])
+        except ContextOverflowError as error:
+            sys.exit(f"refusing to answer: {error}")
+        generator.warm_up()  # model load, kept out of the latency below
     start = time.perf_counter()
     try:
-        answer = HaikuGenerator().generate(question, hits)
-    except GenerationError as error:
+        answer = generator.generate(question, hits)
+    except (GenerationError, ContextOverflowError) as error:
         sys.exit(f"generation stopped early: {error}")
+    except httpx.HTTPError as error:
+        sys.exit(f"Ollama error: {type(error).__name__}: {error}")
     except anthropic.APIStatusError as error:
         request_id = error.response.headers.get("request-id")
         sys.exit(f"API error: {type(error).__name__} (status {error.status_code}, request {request_id})")
@@ -67,7 +82,13 @@ def ask(question: str, k: int) -> None:
     for rank, hit in enumerate(hits, start=1):
         print(f"  [{rank}] {hit.score:.4f}  {citation(hit)}")
     print(f"\n{answer.model} | abstained={answer.abstained} | in {answer.input_tokens} "
-          f"/ out {answer.output_tokens} tokens | {latency:.2f}s | request {answer.request_id}")
+          f"/ out {answer.output_tokens} tokens | {latency:.2f}s"
+          + (f" | request {answer.request_id}" if answer.request_id else ""))
+
+
+def add_generator_argument(command: argparse.ArgumentParser) -> None:
+    command.add_argument("--generator", choices=GENERATORS, default=DEFAULT_GENERATOR,
+                         help=f"generation model (default {DEFAULT_GENERATOR}; decision 20)")
 
 
 def main() -> None:
@@ -81,6 +102,8 @@ def main() -> None:
         command.add_argument("question")
         command.add_argument("-k", type=positive_int, default=DEFAULT_K,
                              help=f"number of chunks to retrieve (default {DEFAULT_K})")
+        if name == "ask":
+            add_generator_argument(command)
     eval_parser = commands.add_parser("eval", help="evaluation harness (aggregates and IDs only)")
     eval_commands = eval_parser.add_subparsers(dest="eval_command", required=True)
     split_commands = {}
@@ -93,6 +116,7 @@ def main() -> None:
         split_commands[name] = eval_commands.add_parser(name, help=help_text)
         split_commands[name].add_argument("--final", action="store_true",
                                           help="use the held-out split (once, at v1.0)")
+    add_generator_argument(split_commands["run"])
     split_commands["run"].add_argument("--closed-book", action="store_true",
                                        help="closed-book baseline: no retrieved chunks (L13)")
     split_commands["judge"].add_argument("--run", dest="source_run",
@@ -121,7 +145,7 @@ def main() -> None:
     elif args.command == "search":
         search(args.question, args.k)
     elif args.command == "ask":
-        ask(args.question, args.k)
+        ask(args.question, args.k, args.generator)
 
 
 def run_eval(args: argparse.Namespace) -> None:
@@ -136,7 +160,7 @@ def run_eval(args: argparse.Namespace) -> None:
     elif args.eval_command == "run":
         from cite_and_seek.eval.run_stage import run_generation
 
-        run_generation(args.final, args.closed_book)
+        run_generation(args.final, args.closed_book, args.generator)
     elif args.eval_command == "judge":
         from cite_and_seek.eval.judge_stage import run_judge
 

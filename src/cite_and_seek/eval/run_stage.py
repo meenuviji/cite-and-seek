@@ -20,11 +20,11 @@ from cite_and_seek.eval.golden import load_golden
 from cite_and_seek.eval.runinfo import (REPORTS_DIR, new_run_id, require_clean_tree,
                                         run_config, sha256_text, write_results)
 from cite_and_seek.eval.stats import proportion
-from cite_and_seek.generation import (CLOSED_BOOK_SYSTEM_PROMPT, ClosedBookHaikuGenerator,
-                                      GenerationError, HaikuGenerator)
-
-# Anthropic list price for claude-haiku-4-5, USD per million tokens, as of 2026-10.
-PRICE_PER_MTOK = {"input": 1.00, "output": 5.00}
+from cite_and_seek.generation import (CLOSED_BOOK_SYSTEM_PROMPT, DEFAULT_GENERATOR,
+                                      OLLAMA_NUM_CTX, OLLAMA_NUM_PREDICT, OLLAMA_PROBE_NUM_CTX,
+                                      PRICE_PER_MTOK, ContextOverflowError, GenerationError,
+                                      GeneratorSetupError, OllamaGenerator, generation_config,
+                                      make_generator)
 
 
 def require_env_key(name: str) -> None:
@@ -34,27 +34,45 @@ def require_env_key(name: str) -> None:
         sys.exit(f"{name} is not set (expected in .env at the repository root)")
 
 
-def run_generation(final: bool, closed_book: bool = False) -> None:
+def run_generation(final: bool, closed_book: bool = False,
+                   generator_name: str = DEFAULT_GENERATOR) -> None:
     require_clean_tree()
-    require_env_key("ANTHROPIC_API_KEY")
-    questions = load_golden(final=final)
-    # Closed-book (L13) retrieves nothing; the RAG run uses the v0.1 pipeline.
-    retriever = None if closed_book else build_retriever()
-    generator = ClosedBookHaikuGenerator() if closed_book else HaikuGenerator()
+    if generator_name == "haiku":
+        require_env_key("ANTHROPIC_API_KEY")
+    try:
+        # Built first: a missing or changed local model stops the run before any work.
+        generator = make_generator(generator_name, closed_book)
+    except GeneratorSetupError as error:
+        sys.exit(str(error))
+    generation = generation_config(generator_name)
+    price = PRICE_PER_MTOK[generator_name]
+    questions, all_hits = retrieve_all(final, closed_book)
+    if isinstance(generator, OllamaGenerator):
+        generation["ollama_server_version"] = generator.server_version
+        try:
+            # Every prompt is counted before any answer: one that would not fit stops the run here.
+            max_prompt = generator.preflight(
+                [generator.prompt(q.question, hits) for q, hits in zip(questions, all_hits)])
+        except ContextOverflowError as error:
+            sys.exit(f"refusing to run: {error}")
+        generation["preflight"] = preflight_record(max_prompt)
+        generator.warm_up()  # model load; outside every timing and every result row
+        generation["warm_up"] = {"done": True, "excluded_from_results": True}
     run_id = new_run_id("closedbook" if closed_book else "run")
     detail_dir = REPORTS_DIR / run_id
     detail_dir.mkdir(parents=True, exist_ok=True)
 
     rows = []
     with (detail_dir / "answers.jsonl").open("w", encoding="utf-8") as handle:
-        for q in questions:
-            hits = [] if closed_book else retriever.search(q.question, DEFAULT_K)
+        for q, hits in zip(questions, all_hits):
             start = time.perf_counter()
             try:
                 answer = generator.generate(q.question, hits)
                 error = None
             except GenerationError as exc:
                 answer, error = None, str(exc)
+            except ContextOverflowError as exc:
+                sys.exit(f"run {run_id} stopped at {q.id}, no results written: {exc}")
             latency = time.perf_counter() - start
             retrieved = [(h.chunk.source_path, h.chunk.start_line, h.chunk.end_line) for h in hits]
             row = {
@@ -76,14 +94,31 @@ def run_generation(final: bool, closed_book: bool = False) -> None:
              if closed_book else {"closed_book": False, "k": DEFAULT_K})
     payload = {"run_id": run_id, "stage": "closedbook" if closed_book else "run",
                "split": "held_out" if final else "tuning",
-               "config": run_config(price_per_mtok_usd=PRICE_PER_MTOK, **extra),
-               **summarize(rows)}
+               "config": run_config(generation=generation, price_per_mtok_usd=price, **extra),
+               **summarize(rows, price)}
     path = write_results(run_id, payload)
     print_summary(payload)
     print(f"wrote {path}; answers in reports/runs/{run_id}/answers.jsonl")
 
 
-def summarize(rows: list[dict]) -> dict:
+def retrieve_all(final: bool, closed_book: bool) -> tuple[list, list]:
+    """Questions of the split and their hits. Closed-book (L13) retrieves nothing."""
+    questions = load_golden(final=final)
+    if closed_book:
+        return questions, [[] for _ in questions]
+    retriever = build_retriever()
+    return questions, [retriever.search(q.question, DEFAULT_K) for q in questions]
+
+
+def preflight_record(max_prompt: int) -> dict:
+    """What this run's pre-flight measured. It checks against num_ctx and never changes it."""
+    return {"max_prompt_tokens": max_prompt,
+            "headroom_tokens": OLLAMA_NUM_CTX - max_prompt - OLLAMA_NUM_PREDICT,
+            "counted_with_num_ctx": OLLAMA_PROBE_NUM_CTX,
+            "check": "max_prompt_tokens + num_predict <= num_ctx, before any answer"}
+
+
+def summarize(rows: list[dict], price: dict) -> dict:
     done = [r for r in rows if not r["error"]]
     answerable = [r for r in done if r["answerable"]]
     unanswerable = [r for r in done if not r["answerable"]]
@@ -138,9 +173,10 @@ def summarize(rows: list[dict]) -> dict:
         "usage": {
             "input_tokens": tokens_in,
             "output_tokens": tokens_out,
-            "cost_usd": round(tokens_in / 1e6 * PRICE_PER_MTOK["input"]
-                              + tokens_out / 1e6 * PRICE_PER_MTOK["output"], 6),
+            "cost_usd": round(tokens_in / 1e6 * price["input"]
+                              + tokens_out / 1e6 * price["output"], 6),
         },
+        # Per-question latency is in reports/runs/<run_id>/answers.jsonl (latency_s).
         "latency_s": {
             "mean": statistics.mean(latencies) if latencies else None,
             "median": statistics.median(latencies) if latencies else None,

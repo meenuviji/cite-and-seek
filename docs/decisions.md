@@ -53,6 +53,7 @@ Decisions agreed for Cite & Seek. Status is `accepted` or `pending`; pending dec
 **Decision:** `claude-haiku-4-5-20251001` via the Anthropic API, temperature 0, pinned model ID.
 **Rationale:** Abstention is a headline metric and requires strong instruction-following under uncertainty. A small model keeps retrieval failures visible in the metrics. The pinned ID and stable limits make runs reproducible.
 **Comparison:** Done by the owner, as CLAUDE.md requires. Alternatives considered: a GPT-class small model (comparable, no advantage here); Gemini Flash free tier (rate limits and unpinned aliases hurt reproducibility for repeated eval runs); a local model via Ollama (weaker abstention would confound the headline metric).
+**Superseded as default:** by decision 20 (Anthropic organization on hold). Haiku stays selectable with `--generator haiku`.
 **Secrets:** The API key lives in `.env`, created by the owner. Claude never reads, prints, or echoes `.env` or its contents; code loads it with python-dotenv at runtime only.
 **Status:** accepted
 
@@ -130,6 +131,40 @@ Decisions agreed for Cite & Seek. Status is `accepted` or `pending`; pending dec
 - **Dev-query overlap (L12) compared against tuning-split questions only**, consistent with the tuning-only rule for v0.2.
 - **Closed-book baseline (L13) not run.** The Anthropic API rejected the closed-book run with `organization_on_hold` ("This organization has been disabled"). The RAG answers had already been generated on 2026-10-14. RAG gain over closed-book is pending until API access is restored.
 **Rationale:** Submission deadline. The deviations are recorded so every v0.2 number is read with its actual evidence standard.
+**Status:** accepted
+
+## 20. Generation LLM moved to a local Ollama model
+**Decision:** The default generator is `qwen2.5:7b-instruct` served by Ollama on the local machine, through Ollama's HTTP API at `http://localhost:11434` (`/api/chat`), called with `httpx`, which the project already uses. No new dependency. Temperature 0, seed 2026, `num_ctx` 6144, `num_predict` 4096. The model is pinned by tag and by the full digest that `ollama list` abbreviates (`845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e`, Q4_K_M, 7.6B parameters). The generator refuses to start if the local digest differs. Every results file records the tag, digest, seed, and `num_ctx` in its run configuration, and generation runs also record the Ollama server version. The Haiku generator (decision 9) stays in the code and is selected with `--generator haiku` on `ask` and `eval run`.
+**Reason:** The Anthropic organization is on hold (`organization_on_hold`, decision 19) with no expected date for restored access, so Haiku can no longer generate.
+**Comparison:**
+
+| Option | Answer quality | Cost | Account risk | Reproducibility | Latency |
+|---|---|---|---|---|---|
+| Claude Haiku 4.5 (decision 9) | Reference for v0.2 | Paid per token ($1 / $5 per million input / output tokens) | Blocked: organization on hold, no expected date | Pinned model ID | Hosted API |
+| Claude through Bedrock or Vertex | Same model as Haiku | Paid per token through the cloud provider | Not used while the Anthropic appeal is pending; adds a cloud account | Pinned model ID | Hosted API |
+| OpenAI GPT-5.4 mini | Closest to Haiku of the available options | Paid per token | New account dependency | Hosted by the vendor, who controls model availability | Hosted API |
+| `qwen2.5:7b-instruct` on Ollama | Weaker than the others | Free | None: no account | Open weights pinned by digest, run locally | Laptop-bound |
+
+**Choice:** The owner chose Ollama and accepted the quality tradeoff: it is the only option that is free, needs no account, and cannot be withdrawn by a vendor.
+**Model family:** The judge is Gemini (decision 14). A generator from a non-Google family (Qwen, from Alibaba) keeps the generator and judge in different families, so the judge's self-preference bias cannot favor the answers it grades.
+**Context window:** Ollama silently drops the start of a prompt longer than `num_ctx`, and silently shifts the context if the prompt plus the answer outgrows it. Every request therefore sets `num_ctx` and `num_predict` explicitly, and the run configuration records both, along with every input to the sizing rule. `num_ctx` is sized from the prompt template and the corpus only, never from golden questions:
+- Fixed prompt: 226 tokens. This is the system prompt, chat template, and empty `<context>` and `<question>` wrappers.
+- Retrieved chunks: 1067 tokens, the sum of the 5 largest corpus chunks (k = 5), each counted inside its `<chunk>` tag. The five are 221, 219, 216, 206, and 205 tokens, out of 111 chunks.
+- Question allowance: 256 tokens, a fixed constant not derived from golden questions.
+- Margin: 64 tokens, for tokens that merge differently where chunks and the question join the template.
+- Output allowance: 4096 tokens. The same constant is sent as `num_predict`, so the output space reserved in `num_ctx` and the actual output cap cannot disagree.
+
+The total is 5709 tokens, rounded up to the next multiple of 1024: `num_ctx` = 6144. Counts are in the pinned model's own tokens, measured on 2026-12-10 by `scripts/size_context.py`. Ollama has no tokenize endpoint, so each count is the `prompt_eval_count` of a 1-token request with the model's full 32768-token window, which cannot truncate the prompt being counted. The script exits with an error if the configured constants no longer match the prompt template or corpus.
+**Pre-flight check:** Before any answer is generated, every run counts every one of its real prompts, on whichever split is running, and stops if the largest prompt + `num_predict` exceeds `num_ctx`. It records the largest prompt and the headroom, and it never changes `num_ctx`. If any request still reaches `num_ctx`, the run stops and writes no result instead of recording a per-question error. If a prompt does not fit, for example a question longer than its allowance or a larger k, the run stops before any answer, and `num_ctx` is changed only by an amendment to this decision.
+**Warm-up:** Before every run and every `ask`, one 1-token request loads the model with the run's `num_ctx` (a different `num_ctx` makes Ollama reload the model). It is excluded from latency and from every result, and the run configuration records `warm_up.done`.
+**Cost and latency:** Cost per query is recorded as 0: the model runs locally and has no per-token price. Latency is recorded per query in `reports/runs/<run_id>/answers.jsonl`, with mean, median, and p90 in `results/`. Every results file records the machine (chip, RAM, OS) because local latency depends on the hardware; the current machine is an Apple M5 with 16 GB.
+**Consequence:** Every v0.2 generation result (2026-10-14), every judge result on those answers, and the closed-book baseline must be rerun with this generator before v0.3. The judge reruns are limited by the free-tier Gemini quota (decision 19), so they may need several quota windows.
+**Limitations:**
+- The model is weaker than Haiku. Answer correctness, citation format, and abstention behavior may all be worse.
+- Haiku numbers are not comparable to Ollama numbers. Decision 9 rejected a local model because weaker abstention would confound the headline metric. That concern now applies only to comparisons with the historical Haiku run. v0.2 is rerun on this generator, so v0.2 and v0.3 share one generator, and abstention changes between them come from the pipeline. Abstention results describe this generator, not RAG in general.
+- Latency is laptop latency, not production latency. Other work on the machine affects timings.
+- The RAG gain over closed-book (L13) may be inflated: a 7B model knows less in closed-book mode than a frontier model, so the gap from adding retrieval may look larger than it would with a stronger generator.
+- A 4-bit quantized model run with a fixed seed is reproducible on this machine and Ollama version, but may not give identical outputs on other hardware or Ollama versions.
 **Status:** accepted
 
 ## Leakage controls

@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 import platform
 import subprocess
 from datetime import UTC, datetime
@@ -11,7 +12,7 @@ from cite_and_seek.cli import DEFAULT_K
 from cite_and_seek.corpus import CHUNK_TOKENS, MODEL_NAME
 from cite_and_seek.eval import REPO_ROOT
 from cite_and_seek.eval.golden import SPLIT_PATH
-from cite_and_seek.generation import MAX_TOKENS, MODEL_ID, SYSTEM_PROMPT, TEMPERATURE
+from cite_and_seek.generation import DEFAULT_GENERATOR, generation_config
 
 RESULTS_DIR = REPO_ROOT / "results"
 REPORTS_DIR = REPO_ROOT / "reports" / "runs"
@@ -57,7 +58,23 @@ def sha256_text(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def run_config(**extra) -> dict:
+def _sysctl(name: str) -> str:
+    return subprocess.run(["sysctl", "-n", name], capture_output=True, text=True,
+                          check=True).stdout.strip()
+
+
+def machine() -> dict:
+    """Chip and RAM, so latency figures can be read against the hardware (decision 20)."""
+    if platform.system() == "Darwin":
+        chip, ram_bytes = _sysctl("machdep.cpu.brand_string"), int(_sysctl("hw.memsize"))
+    else:
+        chip = platform.processor() or platform.machine()
+        ram_bytes = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+    return {"chip": chip, "ram_gb": round(ram_bytes / 2**30, 1), "os": platform.platform()}
+
+
+def run_config(generation: dict | None = None, **extra) -> dict:
+    """`generation` defaults to the default generator; stages that generate or judge pass their own."""
     split = json.loads(SPLIT_PATH.read_text(encoding="utf-8"))
     return {
         "git_commit": _git("rev-parse", "HEAD"),
@@ -69,11 +86,11 @@ def run_config(**extra) -> dict:
         "chunk_tokens": CHUNK_TOKENS,
         "retriever": "dense, numpy brute-force cosine",
         "pipeline_k": DEFAULT_K,
-        "generation": {"model": MODEL_ID, "temperature": TEMPERATURE, "max_tokens": MAX_TOKENS,
-                       "system_prompt_sha256": sha256_text(SYSTEM_PROMPT)},
+        "generation": generation or generation_config(DEFAULT_GENERATOR),
+        "machine": machine(),
         "versions": {"python": platform.python_version(),
                      **{name: version(name) for name in
-                        ("sentence-transformers", "numpy", "torch", "anthropic", "google-genai")}},
+                        ("sentence-transformers", "numpy", "torch", "anthropic", "google-genai", "httpx")}},
         **extra,
     }
 

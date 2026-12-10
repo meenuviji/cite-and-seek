@@ -48,7 +48,7 @@ def test_summarize_counts():
         {"id": "e1", "answerable": True, "retrieved": [], "latency_s": 0.5,
          "error": "stop_reason=max_tokens"},
     ]
-    s = summarize(rows)
+    s = summarize(rows, {"input": 1.00, "output": 5.00})
     m, ids = s["metrics"], s["ids"]
     assert s["errors"] == {"count": 1, "ids": ["e1"]}
     assert (m["correct_abstention"]["count"], m["correct_abstention"]["n"]) == (1, 2)
