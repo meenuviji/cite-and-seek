@@ -1,0 +1,198 @@
+{
+  "run_id": "20261210T214341Z-closedbook-c2c0cfb",
+  "stage": "closedbook",
+  "split": "tuning",
+  "config": {
+    "git_commit": "c2c0cfb9f6d56986e5ce4202619fea7dc0b26556",
+    "clean_tree_enforced": true,
+    "git_dirty": false,
+    "split": {
+      "seed": 2026,
+      "file_sha256": "5467a93d30859bcd487038fc9258539678cc22bd2a49d8016931a85f3526996c",
+      "golden_sha256": "c500a308e3510d617561d035c8b90d7d7f004dfe3e108d127a3c6056c2a9acb5"
+    },
+    "embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
+    "chunk_tokens": 200,
+    "retriever": "dense, numpy brute-force cosine",
+    "pipeline_k": 5,
+    "generation": {
+      "model": "gpt-5.4-mini-2026-03-17",
+      "api": "responses",
+      "reasoning_effort": "none",
+      "temperature_note": "accepted only with reasoning effort none (live API, 2026-12-10)",
+      "max_output_tokens": 4096,
+      "truncation": "disabled",
+      "store": false,
+      "context_window": 400000,
+      "cost_limit_usd": 3.0,
+      "generator": "openai",
+      "temperature": 0.0,
+      "max_tokens": 4096,
+      "system_prompt_sha256": "1a906f90db28017675ffb9fca40aeea6e205831c4f62e991b300089b62346f5e",
+      "price_per_mtok_usd": {
+        "input": 0.75,
+        "cached_input": 0.075,
+        "output": 4.5
+      },
+      "preflight": {
+        "max_prompt_tokens": 140,
+        "headroom_tokens": 395764,
+        "counted_with": "responses.input_tokens.count",
+        "check": "max_prompt_tokens + max_output_tokens <= context_window, before any answer",
+        "estimated_cost_usd_upper_bound": 0.777904,
+        "cost_limit_usd": 3.0
+      },
+      "response_models": [
+        "gpt-5.4-mini-2026-03-17"
+      ]
+    },
+    "machine": {
+      "chip": "Apple M5",
+      "ram_gb": 16.0,
+      "os": "macOS-27.0.1-arm64-arm-64bit"
+    },
+    "versions": {
+      "python": "3.12.15",
+      "sentence-transformers": "6.1.0",
+      "numpy": "2.5.3",
+      "torch": "2.14.1",
+      "anthropic": "1.12.0",
+      "openai": "3.60.0",
+      "google-genai": "2.33.0",
+      "httpx": "0.28.1"
+    },
+    "price_per_mtok_usd": {
+      "input": 0.75,
+      "cached_input": 0.075,
+      "output": 4.5
+    },
+    "closed_book": true,
+    "k": 0,
+    "closed_book_system_prompt_sha256": "745e95ec1888811abae1d40912961cf83e17b4c2322a39aa8115c46a06b106ff"
+  },
+  "n_questions": 42,
+  "errors": {
+    "count": 0,
+    "ids": []
+  },
+  "metrics": {
+    "correct_abstention": {
+      "count": 6,
+      "n": 6,
+      "rate": 1.0,
+      "ci95": [
+        0.6096657120978346,
+        1.0
+      ],
+      "interval": "wilson"
+    },
+    "false_abstention": {
+      "count": 36,
+      "n": 36,
+      "rate": 1.0,
+      "ci95": [
+        0.9035813714055363,
+        1.0
+      ],
+      "interval": "wilson"
+    },
+    "abstention_format_violation": {
+      "count": 0,
+      "n": 42,
+      "rate": 0.0,
+      "ci95": [
+        0.0,
+        0.08379879086570391
+      ],
+      "interval": "wilson",
+      "by_type": {}
+    },
+    "citation_validity": {
+      "count": 0,
+      "n": 0,
+      "rate": null,
+      "ci95": [
+        0.0,
+        1.0
+      ],
+      "interval": "wilson"
+    },
+    "answers_without_citations": {
+      "count": 0,
+      "n": 0,
+      "rate": null,
+      "ci95": [
+        0.0,
+        1.0
+      ],
+      "interval": "wilson"
+    },
+    "answers_with_invalid_citation": {
+      "count": 0,
+      "n": 0,
+      "rate": null,
+      "ci95": [
+        0.0,
+        1.0
+      ],
+      "interval": "wilson"
+    }
+  },
+  "ids": {
+    "false_abstention": [
+      "Q001",
+      "Q002",
+      "Q003",
+      "Q004",
+      "Q007",
+      "Q008",
+      "Q009",
+      "Q010",
+      "Q011",
+      "Q012",
+      "Q013",
+      "Q015",
+      "Q016",
+      "Q017",
+      "Q018",
+      "Q019",
+      "Q020",
+      "Q021",
+      "Q022",
+      "Q023",
+      "Q027",
+      "Q029",
+      "Q031",
+      "Q032",
+      "Q033",
+      "Q034",
+      "Q035",
+      "Q036",
+      "Q037",
+      "Q038",
+      "Q039",
+      "Q040",
+      "Q041",
+      "Q042",
+      "Q043",
+      "Q044"
+    ],
+    "missed_abstention": [],
+    "format_violation": [],
+    "without_citations": [],
+    "invalid_citation": []
+  },
+  "usage": {
+    "input_tokens": 5014,
+    "output_tokens": 1332,
+    "cached_input_tokens": 0,
+    "reasoning_tokens": 0,
+    "cost_usd": 0.009754
+  },
+  "latency_s": {
+    "mean": 0.8254439465235919,
+    "median": 0.8228033129998948,
+    "p90": 0.9533838749921415,
+    "scope": "generation call only, per question"
+  }
+}

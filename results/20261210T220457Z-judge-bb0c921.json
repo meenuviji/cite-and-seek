@@ -1,0 +1,186 @@
+{
+  "run_id": "20261210T220457Z-judge-bb0c921",
+  "stage": "judge",
+  "source_run_id": "20261210T220352Z-knowledge-bb0c921",
+  "source_closed_book": true,
+  "source_stage": "knowledge",
+  "split": "tuning",
+  "calibration": "uncalibrated",
+  "config": {
+    "git_commit": "bb0c92162a8fcea68defc2dea591dd22bf37c0ea",
+    "clean_tree_enforced": true,
+    "git_dirty": false,
+    "split": {
+      "seed": 2026,
+      "file_sha256": "5467a93d30859bcd487038fc9258539678cc22bd2a49d8016931a85f3526996c",
+      "golden_sha256": "c500a308e3510d617561d035c8b90d7d7f004dfe3e108d127a3c6056c2a9acb5"
+    },
+    "embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
+    "chunk_tokens": 200,
+    "retriever": "dense, numpy brute-force cosine",
+    "pipeline_k": 5,
+    "generation": {
+      "model": "gpt-5.4-mini-2026-03-17",
+      "api": "responses",
+      "reasoning_effort": "none",
+      "temperature_note": "accepted only with reasoning effort none (live API, 2026-12-10)",
+      "max_output_tokens": 4096,
+      "truncation": "disabled",
+      "store": false,
+      "context_window": 400000,
+      "cost_limit_usd": 3.0,
+      "generator": "openai",
+      "temperature": 0.0,
+      "max_tokens": 4096,
+      "system_prompt_sha256": "1a906f90db28017675ffb9fca40aeea6e205831c4f62e991b300089b62346f5e",
+      "price_per_mtok_usd": {
+        "input": 0.75,
+        "cached_input": 0.075,
+        "output": 4.5
+      },
+      "preflight": {
+        "max_prompt_tokens": 105,
+        "headroom_tokens": 395799,
+        "counted_with": "responses.input_tokens.count",
+        "check": "max_prompt_tokens + max_output_tokens <= context_window, before any answer",
+        "estimated_cost_usd_upper_bound": 0.776802,
+        "cost_limit_usd": 3.0
+      },
+      "response_models": [
+        "gpt-5.4-mini-2026-03-17"
+      ]
+    },
+    "machine": {
+      "chip": "Apple M5",
+      "ram_gb": 16.0,
+      "os": "macOS-27.0.1-arm64-arm-64bit"
+    },
+    "versions": {
+      "python": "3.12.15",
+      "sentence-transformers": "6.1.0",
+      "numpy": "2.5.3",
+      "torch": "2.14.1",
+      "anthropic": "1.12.0",
+      "openai": "3.60.0",
+      "google-genai": "2.33.0",
+      "httpx": "0.28.1"
+    },
+    "judge": {
+      "model": "gemini-3.6-flash",
+      "temperature": 0.0,
+      "response": "json_schema",
+      "system_prompt_sha256": "d58bd6787a57e92db50e6c362c1a0901d65833012f003b076d01a6b111ab34d8",
+      "inputs": "question, ground_truth_answer, expected_facts, candidate"
+    }
+  },
+  "n_answerable": 36,
+  "metrics": {
+    "correct_over_answerable": {
+      "count": 7,
+      "n": 36,
+      "rate": 0.19444444444444445,
+      "ci95": [
+        0.09753095418928728,
+        0.3502804299517739
+      ],
+      "interval": "wilson"
+    },
+    "correct_or_partial_over_answerable": {
+      "count": 20,
+      "n": 36,
+      "rate": 0.5555555555555556,
+      "ci95": [
+        0.395810617556973,
+        0.7045873125991978
+      ],
+      "interval": "wilson"
+    },
+    "label_share_of_judged": {
+      "correct": {
+        "count": 7,
+        "n": 36,
+        "rate": 0.19444444444444445,
+        "ci95": [
+          0.09753095418928728,
+          0.3502804299517739
+        ],
+        "interval": "wilson"
+      },
+      "partial": {
+        "count": 13,
+        "n": 36,
+        "rate": 0.3611111111111111,
+        "ci95": [
+          0.22475592946515371,
+          0.5242492451444196
+        ],
+        "interval": "wilson"
+      },
+      "incorrect": {
+        "count": 16,
+        "n": 36,
+        "rate": 0.4444444444444444,
+        "ci95": [
+          0.2954126874008022,
+          0.6041893824430271
+        ],
+        "interval": "wilson"
+      }
+    }
+  },
+  "outcome_counts": {
+    "correct": 7,
+    "partial": 13,
+    "incorrect": 16,
+    "abstained": 0,
+    "generation_error": 0,
+    "judge_error": 0
+  },
+  "ids_by_outcome": {
+    "correct": [
+      "Q004",
+      "Q011",
+      "Q012",
+      "Q031",
+      "Q033",
+      "Q034",
+      "Q040"
+    ],
+    "partial": [
+      "Q001",
+      "Q008",
+      "Q009",
+      "Q010",
+      "Q016",
+      "Q018",
+      "Q019",
+      "Q020",
+      "Q022",
+      "Q027",
+      "Q032",
+      "Q039",
+      "Q041"
+    ],
+    "incorrect": [
+      "Q002",
+      "Q003",
+      "Q007",
+      "Q013",
+      "Q015",
+      "Q017",
+      "Q021",
+      "Q023",
+      "Q029",
+      "Q035",
+      "Q036",
+      "Q037",
+      "Q038",
+      "Q042",
+      "Q043",
+      "Q044"
+    ],
+    "abstained": [],
+    "generation_error": [],
+    "judge_error": []
+  }
+}
