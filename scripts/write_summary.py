@@ -5,9 +5,12 @@ the latest result of each stage; generation and closed-book results are the
 latest on the official generator (decision 21). The 2026-10-14 Haiku run is
 shown as a labeled historical run, never compared with the official one.
 Judge-based rows are labeled uncalibrated (decision 19) and shown as pending if
-no judge result exists. Closed-book has two variants (decision 22): the
-abstention variant is reported as abstention discipline, and RAG gain is
-reported against the own-knowledge variant.
+no judge result exists. RAG correctness rows are labeled calibrated only when the
+calibration result for that judge run meets the decision 15 acceptance rule;
+closed-book judge rows and RAG gain stay uncalibrated (decision 15 scope).
+Closed-book has two variants (decision 22): the abstention variant is reported
+as abstention discipline, and RAG gain is reported against the own-knowledge
+variant.
 """
 
 import json
@@ -67,6 +70,34 @@ def gain_split(gain: dict) -> str:
     return f"{gain['only_rag_correct']} / {gain['only_closed_book_correct']} of {gain['n']}"
 
 
+# Decision 15 acceptance rule, fixed before scoring: at least 12 of 15 agree, and the
+# judge marked correct at most 1 answer the owner labelled incorrect.
+CALIBRATION_N = 15
+CALIBRATION_MIN_AGREE = 12
+CALIBRATION_MAX_JUDGE_CORRECT_OWNER_INCORRECT = 1
+
+
+def calibration_passes(calibration: dict | None) -> bool:
+    if not calibration:
+        return False
+    agreement = calibration["agreement"]
+    false_correct = calibration["confusion_judge_by_owner"]["correct"]["incorrect"]
+    return (agreement["n"] == CALIBRATION_N and agreement["count"] >= CALIBRATION_MIN_AGREE
+            and false_correct <= CALIBRATION_MAX_JUDGE_CORRECT_OWNER_INCORRECT)
+
+
+def cohen_kappa(matrix: dict) -> float | None:
+    """Unweighted Cohen's kappa from the judge-by-owner confusion counts. Reported, never decisive."""
+    labels = list(matrix)
+    n = sum(matrix[j][o] for j in labels for o in labels)
+    if n == 0:
+        return None
+    observed = sum(matrix[label][label] for label in labels) / n
+    expected = sum(sum(matrix[label].values()) * sum(matrix[j][label] for j in labels)
+                   for label in labels) / n ** 2
+    return None if expected == 1 else (observed - expected) / (1 - expected)
+
+
 def run_ref(payload: dict | None) -> str:
     return f"`{payload['run_id']}` (git `{payload['config']['git_commit'][:7]}`)" if payload else "pending"
 
@@ -98,7 +129,8 @@ def historical_section(run: dict | None) -> list[str]:
 
 
 def table_rows(retrieval, run, judge, closed, closed_judge, gain, knowledge, knowledge_judge,
-               knowledge_gain, incidents) -> list[str]:
+               knowledge_gain, incidents, calibration) -> list[str]:
+    rag_label = "calibrated judge" if calibration_passes(calibration) else "uncalibrated judge"
     rows = ["| Area | Metric | Value (95% interval) |", "|---|---|---|"]
     for k in ("1", "3", "5", "10"):
         m = retrieval["metrics"][k]
@@ -118,12 +150,21 @@ def table_rows(retrieval, run, judge, closed, closed_judge, gain, knowledge, kno
     if judge:
         jm = judge["metrics"]
         rows += [
-            f"| Correctness (uncalibrated judge) | Correct, of all answerable | {prop(jm['correct_over_answerable'])} |",
-            f"| Correctness (uncalibrated judge) | Correct or partial, of all answerable | {prop(jm['correct_or_partial_over_answerable'])} |",
+            f"| Correctness ({rag_label}) | Correct, of all answerable | {prop(jm['correct_over_answerable'])} |",
+            f"| Correctness ({rag_label}) | Correct or partial, of all answerable | {prop(jm['correct_or_partial_over_answerable'])} |",
         ]
         for label in ("correct", "partial", "incorrect"):
-            rows.append(f"| Correctness (uncalibrated judge) | {label.capitalize()}, of judged answers | "
+            rows.append(f"| Correctness ({rag_label}) | {label.capitalize()}, of judged answers | "
                         f"{prop(jm['label_share_of_judged'][label])} |")
+        if calibration:
+            matrix = calibration["confusion_judge_by_owner"]
+            kappa = cohen_kappa(matrix)
+            rows.append(
+                f"| Judge calibration (decision 15) | Agreement with owner labels, RAG answers | "
+                f"{prop(calibration['agreement'])}; judge correct where owner incorrect: "
+                f"{matrix['correct']['incorrect']}; Cohen's kappa "
+                f"{'n/a' if kappa is None else f'{kappa:.2f}'} (reported, not decisive); rule "
+                f"{'met' if calibration_passes(calibration) else 'not met'} |")
     else:
         rows.append("| Correctness (uncalibrated judge) | Correct, of all answerable | "
                     "pending: judge free-tier quota (decision 19) |")
@@ -198,6 +239,7 @@ def main() -> None:
     closed_judge = closed and latest("judge", lambda p: p["source_run_id"] == closed["run_id"])
     knowledge = latest("knowledge", official)
     knowledge_judge = knowledge and latest("judge", lambda p: p["source_run_id"] == knowledge["run_id"])
+    calibration = judge and latest("calibration", lambda p: p["judge_run_id"] == judge["run_id"])
     gain = knowledge_gain = None
     if judge and (closed_judge or knowledge_judge):
         import sys
@@ -223,7 +265,12 @@ def main() -> None:
         f"({run['metrics']['false_abstention']['n']} answerable, {run['metrics']['correct_abstention']['n']} unanswerable). "
         "Proportions: count/n = rate [95% Wilson]. Recall and MRR: mean [95% percentile bootstrap, "
         "seed 2026, 10,000 resamples]. RAG gain: paired difference in correct rate [95% Newcombe hybrid "
-        "score interval]. Judge-based numbers are **uncalibrated** (decision 19).",
+        "score interval]. "
+        + ("RAG correctness rows are **calibrated**: the judge met the decision 15 acceptance rule against "
+           "the owner's labels. Closed-book judge rows and RAG gain stay **uncalibrated**, because the "
+           "calibration sample held only RAG answers (decision 15)."
+           if calibration_passes(calibration) else
+           "Judge-based numbers are **uncalibrated** (decision 19)."),
         "",
         "Closed-book has two variants (decision 22), both on the official generator with no retrieved chunks. "
         "The **abstention instruction** variant tells the model to abstain unless it knows the answer; it is "
@@ -234,7 +281,7 @@ def main() -> None:
         "is listed separately below and is not comparable.",
         "",
         *table_rows(retrieval, run, judge, closed, closed_judge, gain, knowledge, knowledge_judge,
-                    knowledge_gain, incidents),
+                    knowledge_gain, incidents, calibration),
         "",
         "## Question IDs behind the error rates",
         "",
@@ -246,7 +293,8 @@ def main() -> None:
         f"- Answers with no citation: {', '.join(run['ids']['without_citations']) or 'none'}",
     ]
     if judge:
-        lines.append(f"- Judged incorrect (uncalibrated): {', '.join(judge['ids_by_outcome']['incorrect']) or 'none'}")
+        lines.append(f"- Judged incorrect ({'calibrated' if calibration_passes(calibration) else 'uncalibrated'}): "
+                     f"{', '.join(judge['ids_by_outcome']['incorrect']) or 'none'}")
         if judge["ids_by_outcome"]["judge_error"]:
             lines.append(f"- Judge errors: {', '.join(judge['ids_by_outcome']['judge_error'])}")
     if knowledge_judge:
@@ -281,6 +329,7 @@ def main() -> None:
         f"| Closed-book judge run, abstention instruction | {run_ref(closed_judge)} |",
         f"| Closed-book run, own knowledge | {run_ref(knowledge)} |",
         f"| Closed-book judge run, own knowledge | {run_ref(knowledge_judge)} |",
+        f"| Judge calibration run | {run_ref(calibration)} |",
         f"| Incident run | `{incidents['run_id']}` (git `{incidents['config']['git_commit'][:7]}`) |",
         f"| Clean tree enforced | {all(p['config'].get('clean_tree_enforced') and not p['config']['git_dirty'] for p in filter(None, (retrieval, run, judge, closed, closed_judge, knowledge, knowledge_judge, incidents, dev)))} |",
         f"| Embedding model | `{config['embedding_model']}` |",
@@ -323,7 +372,15 @@ def main() -> None:
         "not scored; the judge grades answerable questions only.",
         "- **No faithfulness metric** (decision 18). The judge measures agreement with the reference answer; "
         "citation validity checks only that each citation points at a retrieved chunk.",
-        "- **Uncalibrated judge** (decision 19). No judge-human agreement has been measured yet.",
+        ("- **Judge calibration is narrow** (decision 15). The judge agreed with the owner on "
+         f"{calibration['agreement']['count']}/{calibration['agreement']['n']} RAG answers (Wilson lower bound "
+         f"{calibration['agreement']['ci95'][0]:.2f}). The second condition was tested on only "
+         f"{sum(calibration['confusion_judge_by_owner'][j]['incorrect'] for j in calibration['confusion_judge_by_owner'])} "
+         "answers the owner labelled incorrect, and the labels come from one grading pass by one grader. "
+         "The sample held only RAG answers and one partial, so closed-book judge rows and RAG gain stay "
+         "uncalibrated."
+         if calibration_passes(calibration) else
+         "- **Uncalibrated judge** (decision 19). The judge has not met the decision 15 acceptance rule."),
         "- **Hosted generation is not bit-reproducible** (decision 21). Temperature 0 with reasoning effort "
         "`none`; the Responses API has no seed, so a rerun may differ slightly.",
         "- **Incident answers not scored** (decision 19): incident results are retrieval only.",

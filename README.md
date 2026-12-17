@@ -71,7 +71,7 @@ Aggregates go to `results/` (committed). Per-question detail goes to `reports/` 
 
 ## Baseline results (v0.2)
 
-Tuning split (42 questions: 36 answerable, 6 unanswerable). Proportions show count/n with a 95% Wilson interval; recall and MRR are means with a 95% bootstrap interval; RAG gain is a paired difference with a 95% Newcombe hybrid score interval. Full table, configuration, and caveats: [`results/v0.2-summary.md`](results/v0.2-summary.md).
+Tuning split (42 questions: 36 answerable, 6 unanswerable). Proportions show count/n with a 95% Wilson interval; recall and MRR are means with a 95% bootstrap interval; RAG gain is a paired difference with a 95% Newcombe hybrid score interval. RAG correctness is judged by a calibrated judge (15/15 agreement with the owner's labels, decision 15); closed-book judge rows and RAG gain stay uncalibrated. Full table, configuration, and caveats: [`results/v0.2-summary.md`](results/v0.2-summary.md).
 
 | Area | Metric | Value (95% interval) |
 |---|---|---|
@@ -84,10 +84,10 @@ Tuning split (42 questions: 36 answerable, 6 unanswerable). Proportions show cou
 | Abstention | Format violations (of abstentions) | 0/14 = 0.000 [0.00, 0.22] |
 | Citations | Citation validity (exact match to a retrieved chunk) | 46/46 = 1.000 [0.92, 1.00] |
 | Citations | Answers with an invalid citation | 0/28 = 0.000 [0.00, 0.12] |
-| Correctness | Correct, of all answerable (uncalibrated judge) | 23/36 = 0.639 [0.48, 0.78] |
-| Correctness | Correct or partial, of all answerable (uncalibrated judge) | 25/36 = 0.694 [0.53, 0.82] |
+| Correctness | Correct, of all answerable (calibrated judge) | 23/36 = 0.639 [0.48, 0.78] |
+| Correctness | Correct or partial, of all answerable (calibrated judge) | 25/36 = 0.694 [0.53, 0.82] |
 | Closed-book, own knowledge | Correct, of all answerable (uncalibrated judge) | 7/36 = 0.194 [0.10, 0.35] |
-| Closed-book, own knowledge | **RAG gain** (paired difference in correct rate) | +0.444 [0.20, 0.63]; RAG only 20, closed-book only 4 |
+| Closed-book, own knowledge | **RAG gain** (paired difference in correct rate, uncalibrated judge) | +0.444 [0.20, 0.63]; RAG only 20, closed-book only 4 |
 | Closed-book, abstention instruction | Refused without evidence, answerable / unanswerable | 36/36 = 1.000 [0.90, 1.00] / 6/6 = 1.000 [0.61, 1.00] |
 | Incidents (separate set) | hit@5, leave-one-out by file | 7/10 = 0.700 [0.40, 0.89] |
 | Cost / latency | Generation, 42 questions | $0.041 total ($0.001 per question); median 1.03 s per answer |
@@ -105,7 +105,7 @@ The golden set and incident scenarios were frozen at `v0.0` and are protected by
 - **Small sample.** 42 tuning questions, of which only 6 are unanswerable: one abstention moves that rate by about 17 points, so intervals are wide and are always reported.
 - **Public test set.** The golden set is in this public repository, so future models may train on it; the own-knowledge closed-book baseline is the guard.
 - **No faithfulness metric.** The judge scores agreement with the reference answer, not whether each claim is supported by the retrieved chunks; citation validity checks only that a citation points at a retrieved chunk.
-- **Uncalibrated judge.** Judge-human agreement has not yet been measured, so judge-based numbers are labeled uncalibrated.
+- **Narrow judge calibration.** The judge agreed with the owner on 15 of 15 RAG answers (Wilson lower bound 0.80), but only 3 of those were answers the owner labelled incorrect, and the labels come from one grading pass by one grader. The sample held only RAG answers and one partial, so closed-book judge numbers and RAG gain stay labeled uncalibrated.
 - **Closed-book answers are not attributed.** The own-knowledge baseline was correct on 7 of 36 questions; the judge cannot tell whether that comes from knowing this repository, from the public golden set, or from conventions common to similar APIs. A rise on a later model is the signal to watch.
 - **Hosted generation is not bit-reproducible.** Temperature 0 on a hosted API with no seed parameter; a rerun may differ slightly.
 - **Incident scenario SCN-07** describes a symptom that hints at its own cause, so its retrieval score is likely optimistic.
