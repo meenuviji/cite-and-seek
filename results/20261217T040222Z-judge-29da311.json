@@ -1,0 +1,237 @@
+{
+  "run_id": "20261217T040222Z-judge-29da311",
+  "stage": "judge",
+  "source_run_id": "20261217T030247Z-relaxed-5fc72cb",
+  "source_closed_book": false,
+  "source_stage": "relaxed",
+  "split": "tuning",
+  "calibration": "uncalibrated",
+  "config": {
+    "git_commit": "29da311ecf199b0589b6dacdee08295a34ffe4a7",
+    "clean_tree_enforced": true,
+    "git_dirty": false,
+    "split": {
+      "seed": 2026,
+      "file_sha256": "5467a93d30859bcd487038fc9258539678cc22bd2a49d8016931a85f3526996c",
+      "golden_sha256": "c500a308e3510d617561d035c8b90d7d7f004dfe3e108d127a3c6056c2a9acb5"
+    },
+    "embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
+    "chunk_tokens": 200,
+    "retriever": "dense, numpy brute-force cosine",
+    "pipeline_k": 5,
+    "generation": {
+      "model": "gpt-5.4-mini-2026-03-17",
+      "api": "responses",
+      "reasoning_effort": "none",
+      "temperature_note": "accepted only with reasoning effort none (live API, 2026-12-10)",
+      "max_output_tokens": 4096,
+      "truncation": "disabled",
+      "store": false,
+      "context_window": 400000,
+      "cost_limit_usd": 3.0,
+      "generator": "openai",
+      "temperature": 0.0,
+      "max_tokens": 4096,
+      "system_prompt_name": "v03-relaxed",
+      "system_prompt_sha256": "fd98f8010698698c5454e2d94611c4b065f1d8968c6f14ac93d134a948a3867e",
+      "price_per_mtok_usd": {
+        "input": 0.75,
+        "cached_input": 0.075,
+        "output": 4.5
+      },
+      "preflight": {
+        "max_prompt_tokens": 1162,
+        "headroom_tokens": 394742,
+        "counted_with": "responses.input_tokens.count",
+        "check": "max_prompt_tokens + max_output_tokens <= context_window, before any answer",
+        "estimated_cost_usd_upper_bound": 0.803786,
+        "cost_limit_usd": 3.0
+      },
+      "response_models": [
+        "gpt-5.4-mini-2026-03-17"
+      ]
+    },
+    "machine": {
+      "chip": "Apple M5",
+      "ram_gb": 16.0,
+      "os": "macOS-27.0.1-arm64-arm-64bit"
+    },
+    "versions": {
+      "python": "3.12.15",
+      "sentence-transformers": "6.1.0",
+      "numpy": "2.5.3",
+      "torch": "2.14.1",
+      "anthropic": "1.12.0",
+      "openai": "3.60.0",
+      "google-genai": "2.33.0",
+      "httpx": "0.28.1"
+    },
+    "judge": {
+      "model": "gemini-3.6-flash",
+      "temperature": 0.0,
+      "response": "json_schema",
+      "system_prompt_sha256": "d58bd6787a57e92db50e6c362c1a0901d65833012f003b076d01a6b111ab34d8",
+      "inputs": "question, ground_truth_answer, expected_facts, candidate",
+      "price_table_usd_per_mtok": [
+        {
+          "id": "through-2026-12-31",
+          "from": null,
+          "until": "2026-12-31",
+          "input": 0.75,
+          "cached_input": 0.075,
+          "output": 3.75,
+          "source_url": "https://ai.google.dev/gemini-api/docs/pricing",
+          "served_from": "https://aistudio.google.com/docs/pricing",
+          "accessed": "2026-12-16"
+        },
+        {
+          "id": "from-2027-01-01",
+          "from": "2027-01-01",
+          "until": null,
+          "input": 1.5,
+          "cached_input": 0.15,
+          "output": 7.5,
+          "source_url": "https://ai.google.dev/gemini-api/docs/pricing",
+          "served_from": "https://aistudio.google.com/docs/pricing",
+          "accessed": "2026-12-16"
+        }
+      ],
+      "cost_limit_usd": 20.0
+    }
+  },
+  "preflight": {
+    "requests": 36,
+    "price_id": "through-2026-12-31",
+    "cost_limit_usd": 20.0,
+    "input_count_method": "count_tokens on each judge message, plus the system prompt counted once as text (estimate)",
+    "system_prompt_tokens": 185,
+    "max_input_tokens": 735,
+    "input_tokens_estimate": 15135,
+    "output_token_limit": 65536,
+    "estimated_cost_usd_upper_bound": 8.858711
+  },
+  "cost": {
+    "requests": 36,
+    "requests_with_usage": 36,
+    "superseded_judge_error_requests": 0,
+    "cost_complete": true,
+    "prompt_tokens": 15135,
+    "cached_tokens": 0,
+    "output_tokens": 1575,
+    "thoughts_tokens": 7722,
+    "usd": 0.046215,
+    "price_ids": [
+      "through-2026-12-31"
+    ]
+  },
+  "n_answerable": 36,
+  "metrics": {
+    "correct_over_answerable": {
+      "count": 24,
+      "n": 36,
+      "rate": 0.6666666666666666,
+      "ci95": [
+        0.5033399787115652,
+        0.7978538117569468
+      ],
+      "interval": "wilson"
+    },
+    "correct_or_partial_over_answerable": {
+      "count": 29,
+      "n": 36,
+      "rate": 0.8055555555555556,
+      "ci95": [
+        0.6497195700482261,
+        0.9024690458107127
+      ],
+      "interval": "wilson"
+    },
+    "label_share_of_judged": {
+      "correct": {
+        "count": 24,
+        "n": 36,
+        "rate": 0.6666666666666666,
+        "ci95": [
+          0.5033399787115652,
+          0.7978538117569468
+        ],
+        "interval": "wilson"
+      },
+      "partial": {
+        "count": 5,
+        "n": 36,
+        "rate": 0.1388888888888889,
+        "ci95": [
+          0.06081815009132838,
+          0.286595303893562
+        ],
+        "interval": "wilson"
+      },
+      "incorrect": {
+        "count": 7,
+        "n": 36,
+        "rate": 0.19444444444444445,
+        "ci95": [
+          0.09753095418928728,
+          0.3502804299517739
+        ],
+        "interval": "wilson"
+      }
+    }
+  },
+  "outcome_counts": {
+    "correct": 24,
+    "partial": 5,
+    "incorrect": 7,
+    "abstained": 0,
+    "generation_error": 0,
+    "judge_error": 0
+  },
+  "ids_by_outcome": {
+    "correct": [
+      "Q002",
+      "Q004",
+      "Q007",
+      "Q008",
+      "Q010",
+      "Q012",
+      "Q013",
+      "Q016",
+      "Q017",
+      "Q019",
+      "Q020",
+      "Q022",
+      "Q023",
+      "Q027",
+      "Q029",
+      "Q032",
+      "Q035",
+      "Q036",
+      "Q037",
+      "Q038",
+      "Q039",
+      "Q040",
+      "Q042",
+      "Q043"
+    ],
+    "partial": [
+      "Q001",
+      "Q011",
+      "Q015",
+      "Q018",
+      "Q044"
+    ],
+    "incorrect": [
+      "Q003",
+      "Q009",
+      "Q021",
+      "Q031",
+      "Q033",
+      "Q034",
+      "Q041"
+    ],
+    "abstained": [],
+    "generation_error": [],
+    "judge_error": []
+  }
+}
