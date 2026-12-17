@@ -12,7 +12,8 @@ from dotenv import load_dotenv
 
 from cite_and_seek.corpus import load_corpus, load_tokenizer
 from cite_and_seek.embedding import MiniLMEmbedder
-from cite_and_seek.generation import (DEFAULT_GENERATOR, GENERATORS, PRICE_PER_MTOK,
+from cite_and_seek.generation import (DEFAULT_GENERATOR, DEFAULT_PROMPT, GENERATORS,
+                                      PRICE_PER_MTOK, PROMPTS,
                                       ContextOverflowError, CostLimitError, GenerationError,
                                       GeneratorSetupError, OllamaGenerator, OpenAIGenerator,
                                       cost_usd, make_generator)
@@ -49,12 +50,13 @@ def search(question: str, k: int) -> None:
         print()
 
 
-def ask(question: str, k: int, generator_name: str = DEFAULT_GENERATOR) -> None:
+def ask(question: str, k: int, generator_name: str = DEFAULT_GENERATOR,
+        prompt_name: str = DEFAULT_PROMPT) -> None:
     # The API key is loaded into the environment at runtime only; it is never printed.
     load_dotenv(REPO_ROOT / ".env")
     try:
-        generator = make_generator(generator_name)
-    except GeneratorSetupError as error:
+        generator = make_generator(generator_name, prompt_name=prompt_name)
+    except (GeneratorSetupError, ValueError) as error:
         sys.exit(str(error))
     hits = build_retriever().search(question, k)
     if isinstance(generator, OllamaGenerator):
@@ -107,6 +109,11 @@ def add_generator_argument(command: argparse.ArgumentParser) -> None:
                          help=f"generation model (default {DEFAULT_GENERATOR}; decision 21)")
 
 
+def add_prompt_argument(command: argparse.ArgumentParser, help_text: str) -> None:
+    command.add_argument("--prompt", dest="prompt_name", choices=tuple(PROMPTS),
+                         default=DEFAULT_PROMPT, help=help_text)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="cite-and-seek")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -120,6 +127,8 @@ def main() -> None:
                              help=f"number of chunks to retrieve (default {DEFAULT_K})")
         if name == "ask":
             add_generator_argument(command)
+            add_prompt_argument(command, f"generation prompt (default {DEFAULT_PROMPT}); "
+                                         "smoke-test variants on dev-set queries only (decision 7)")
     eval_parser = commands.add_parser("eval", help="evaluation harness (aggregates and IDs only)")
     eval_commands = eval_parser.add_subparsers(dest="eval_command", required=True)
     split_commands = {}
@@ -133,6 +142,11 @@ def main() -> None:
         split_commands[name].add_argument("--final", action="store_true",
                                           help="use the held-out split (once, at v1.0)")
     add_generator_argument(split_commands["run"])
+    add_prompt_argument(split_commands["run"], f"generation prompt (default {DEFAULT_PROMPT}); "
+                                               "v03-relaxed is the decision 24 variant, stage 'relaxed'")
+    split_commands["run"].add_argument("--noise-control", action="store_true",
+                                       help="rerun the v02 prompt as decision 24's noise control "
+                                            "(stage 'noise'; not judged)")
     split_commands["run"].add_argument("--closed-book", action="store_true",
                                        help="closed-book, abstention variant: no chunks (L13)")
     split_commands["run"].add_argument("--closed-book-knowledge", action="store_true",
@@ -172,7 +186,7 @@ def main() -> None:
     elif args.command == "search":
         search(args.question, args.k)
     elif args.command == "ask":
-        ask(args.question, args.k, args.generator)
+        ask(args.question, args.k, args.generator, args.prompt_name)
 
 
 def run_eval(args: argparse.Namespace) -> None:
@@ -187,7 +201,8 @@ def run_eval(args: argparse.Namespace) -> None:
     elif args.eval_command == "run":
         from cite_and_seek.eval.run_stage import run_generation
 
-        run_generation(args.final, args.closed_book, args.generator, args.closed_book_knowledge)
+        run_generation(args.final, args.closed_book, args.generator, args.closed_book_knowledge,
+                       args.prompt_name, args.noise_control)
     elif args.eval_command == "judge":
         from cite_and_seek.eval.judge_stage import run_judge
 
