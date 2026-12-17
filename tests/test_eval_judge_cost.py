@@ -168,7 +168,8 @@ def test_records_usage_and_cost_per_request_and_totals(stage):
                                   "price_id": "through-2026-12-31", "cost_usd": cost}
     assert "call" not in rows["Q2"] and "call" not in rows["Q4"]  # abstained, generation error: no request
     payload = stage.written["payload"]
-    assert payload["cost"] == {"requests": 2, "requests_with_usage": 2, "cost_complete": True,
+    assert payload["cost"] == {"requests": 2, "requests_with_usage": 2, "superseded_judge_error_requests": 0,
+                               "cost_complete": True,
                                "prompt_tokens": 600, "cached_tokens": 0, "output_tokens": 40,
                                "thoughts_tokens": 160, "usd": round(2 * cost, 6),
                                "price_ids": ["through-2026-12-31"]}

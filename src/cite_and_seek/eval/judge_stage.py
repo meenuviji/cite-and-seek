@@ -83,13 +83,18 @@ def judge_preflight(judge: Judge, pending: list[tuple[dict, object]]) -> dict:
     return result
 
 
-def cost_summary(calls: dict[str, dict | None]) -> dict:
-    """Totals over judge requests; cost_complete is false if any request has no usage recorded."""
-    recorded = [c for c in calls.values() if c]
+def cost_summary(calls: dict[str, dict | None], superseded: list[dict | None] = ()) -> dict:
+    """Totals over judge requests, including superseded judge_error attempts (they were billed).
+
+    cost_complete is false if any request has no usage recorded.
+    """
+    every = [*calls.values(), *superseded]
+    recorded = [c for c in every if c]
     totals = {key: sum(c["usage"][key] for c in recorded)
               for key in ("prompt_tokens", "cached_tokens", "output_tokens", "thoughts_tokens")}
-    return {"requests": len(calls), "requests_with_usage": len(recorded),
-            "cost_complete": len(recorded) == len(calls), **totals,
+    return {"requests": len(every), "requests_with_usage": len(recorded),
+            "superseded_judge_error_requests": len(superseded),
+            "cost_complete": len(recorded) == len(every), **totals,
             "usd": round(sum(c["cost_usd"] for c in recorded), 6),
             "price_ids": sorted({c["price_id"] for c in recorded})}
 
@@ -121,13 +126,24 @@ def run_judge(source_run: str | None, closed_book: bool, final: bool,
     outcomes: dict[str, str] = {}
     # Per judge request: usage, cost, and price row, or None if not recorded (older rows).
     calls: dict[str, dict | None] = {}
+    # Billed attempts that ended in judge_error and are re-judged on resume (decision 24 amendment).
+    superseded: list[dict | None] = []
     if resume:
         # Keep what the interrupted run already judged (e.g. stopped by a free-tier quota).
+        # The latest row per ID wins, so a re-judged answer replaces its judge_error row.
+        latest = {}
         for line in judgments_path.read_text(encoding="utf-8").splitlines():
             done = json.loads(line)
-            outcomes[done["id"]] = done["outcome"]
-            if done["outcome"] in (*LABELS, "judge_error"):
-                calls[done["id"]] = done.get("call")
+            if done["id"] in latest and latest[done["id"]]["outcome"] == "judge_error":
+                superseded.append(latest[done["id"]].get("call"))
+            latest[done["id"]] = done
+        for qid, done in latest.items():
+            if done["outcome"] == "judge_error":
+                superseded.append(done.get("call"))  # still to do: re-judged below
+                continue
+            outcomes[qid] = done["outcome"]
+            if done["outcome"] in LABELS:
+                calls[qid] = done.get("call")
 
     pending = [(row, golden[row["id"]]) for row in rows
                if golden[row["id"]].answerable and row["id"] not in outcomes
@@ -190,7 +206,7 @@ def run_judge(source_run: str | None, closed_book: bool, final: bool,
                                     "price_table_usd_per_mtok": list(JUDGE_PRICES),
                                     "cost_limit_usd": JUDGE_COST_LIMIT_USD}),
         "preflight": preflight,
-        "cost": cost_summary(calls),
+        "cost": cost_summary(calls, superseded),
         "n_answerable": n,
         "metrics": {
             # End to end: every answerable question counts; abstentions and errors are not correct.

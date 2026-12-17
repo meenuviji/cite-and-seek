@@ -147,6 +147,9 @@ def main() -> None:
     split_commands["run"].add_argument("--noise-control", action="store_true",
                                        help="rerun the v02 prompt as decision 24's noise control "
                                             "(stage 'noise'; not judged)")
+    split_commands["run"].add_argument("--regenerate-errors", metavar="RUN_ID",
+                                       help="regenerate only this run's errored question IDs with its "
+                                            "recorded configuration (decision 24 amendment); no other flags")
     split_commands["run"].add_argument("--closed-book", action="store_true",
                                        help="closed-book, abstention variant: no chunks (L13)")
     split_commands["run"].add_argument("--closed-book-knowledge", action="store_true",
@@ -203,6 +206,18 @@ def run_eval(args: argparse.Namespace) -> None:
         from cite_and_seek.eval.retrieval_eval import run_retrieval
 
         run_retrieval(args.final)
+    elif args.eval_command == "run" and args.regenerate_errors:
+        # Every setting comes from the recorded run; any other flag is refused.
+        others = [flag for flag, set_ in (
+            ("--final", args.final), ("--closed-book", args.closed_book),
+            ("--closed-book-knowledge", args.closed_book_knowledge), ("--noise-control", args.noise_control),
+            ("--prompt", args.prompt_name != DEFAULT_PROMPT), ("--generator", args.generator != DEFAULT_GENERATOR),
+        ) if set_]
+        if others:
+            sys.exit(f"--regenerate-errors takes its configuration from the run; remove {others}")
+        from cite_and_seek.eval.run_stage import regenerate_errors
+
+        regenerate_errors(args.regenerate_errors)
     elif args.eval_command == "run":
         from cite_and_seek.eval.run_stage import run_generation
 
