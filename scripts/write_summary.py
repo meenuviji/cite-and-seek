@@ -167,7 +167,7 @@ def table_rows(retrieval, run, judge, closed, closed_judge, gain, knowledge, kno
                 f"{'met' if calibration_passes(calibration) else 'not met'} |")
     else:
         rows.append("| Correctness (uncalibrated judge) | Correct, of all answerable | "
-                    "pending: judge free-tier quota (decision 19) |")
+                    "pending: no judge result for this run |")
     # Decision 22: the abstention variant measures refusal without evidence, not knowledge.
     area = "Closed-book, abstention instruction"
     if closed:

@@ -100,7 +100,8 @@ class GeminiJudge:
                 retryable = isinstance(error, httpx.TimeoutException) or is_retryable(error)
                 if not retryable or attempt == MAX_ATTEMPTS - 1:
                     raise
-                # Exponential backoff with jitter, for free-tier rate limits (decision 14).
+                # Exponential backoff with jitter, for per-minute rate limits and transient
+                # server errors (decision 14, 2026-12-16 billing-tier amendment).
                 delay = BASE_DELAY_S * 2 ** attempt + random.uniform(0, 1)
                 code = getattr(error, "code", "timeout")
                 print(f"    judge: {code}, retry {attempt + 1}/{MAX_ATTEMPTS - 1} in {delay:.0f}s",
