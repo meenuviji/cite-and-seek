@@ -222,6 +222,26 @@ The former v0.4 (hybrid search and reranking) moves to after v1.0. The former v0
 **Rationale:** In the official v0.2 run (`results/v0.2-summary.md`), false abstention was the largest failure that can be fixed: 8 of 36 answerable tuning-split questions were abstained on, 5 of them with a correct file among the top 5 chunks. The answer format and citations already work: 0 of 14 abstentions violated the format, and 46 of 46 citations matched a retrieved chunk. Retrieval ranking is a real but separate problem: hit@1 is 9/36 = 25% against hit@5 of 31/36 = 86%. That gap justifies trying chunking, hybrid retrieval, and reranking later, but the evidence already reaches the generator, so an abstention prompt is the more direct fix. One variant keeps the experiment a single-variable change on a tuning split with only 36 answerable and 6 unanswerable questions.
 **Status:** accepted
 
+## 24. v0.3 preregistration: abstention-prompt experiment
+**Decision:** Preregistered (L11) on 2026-12-16, before any v0.3 run. Tuning split only (decision 17); the held-out split is not touched.
+**Hypothesis:** The abstention instruction in the generation system prompt is too strict. Relaxing it recovers false abstentions where the evidence was retrieved, without adding wrong answers or losing correct refusals.
+**Single variable:** The abstention criterion of `SYSTEM_PROMPT` (`src/cite_and_seek/generation.py`). Everything else is identical to the official v0.2 run `20261210T214118Z-run-c2c0cfb`: model snapshot `gpt-5.4-mini-2026-03-17`, temperature 0, reasoning effort `none`, retrieval, k = 5, chunks, the citation rule, the `ABSTAIN:` output format, and the judge (`gemini-3.6-flash`, decision 14 prompt). The v0.2 prompt stays the default; the variant is selected explicitly.
+**Change:** The last sentence of rule 1 ("If answering would require guessing or filling a gap the chunks leave open, treat the answer as not contained in the chunks.") is removed. Rule 3's condition ("If the chunks do not contain enough information to answer the question, reply with exactly one line and nothing else:") is replaced by: "Answer if the retrieved chunks directly support the core of the answer, even if some details are missing. State plainly which parts the chunks do not support. Abstain only if no chunk supports the core answer. To abstain, reply with exactly one line and nothing else:" The `ABSTAIN:` line and "Do not combine an abstention with a partial answer." are unchanged. Both sentences set the abstention criterion, so they change together as one variable; changing rule 3 alone would leave the prompt contradicting itself.
+**Primary metric:** False abstentions on the 36 answerable tuning questions. Baseline 8/36 (Q001, Q011, Q015, Q021, Q031, Q033, Q034, Q035). Target subset, the false abstentions with a correct file in the top 5: Q015, Q021, Q033, Q034, Q035.
+**Guard metrics** (baselines from `results/v0.2-summary.md`): judged incorrect on answerable, 3/36 (Q003, Q009, Q041); correct abstentions on unanswerable, 6/6; abstention-format violations, 0/14; answers with an invalid citation, 0/28; answers with no citation, 0/28.
+**Keep rule**, applied exactly as written. The variant is kept only if all hold:
+1. False abstentions are 5/36 or fewer.
+2. Judged incorrect is 4/36 or fewer (a rise of at most 1), using owner labels where the owner check applies.
+3. Correct abstentions on unanswerable are 5/6 or more (a fall of at most 1).
+4. At most 1 question has an abstention-format violation, an invalid citation, or no citation (baseline 0 for each).
+
+Otherwise the v0.2 prompt stays.
+**Owner check:** The owner grades every answerable question that went from abstention in the official v0.2 run to an answer in the variant, in their own terminal (the L7 exception, as in decision 15), and records the labels before seeing any judge output on the variant. For these questions the owner's label (`correct`, `partial`, or `incorrect`) replaces the judge's label in every case, and rule 2 and all reported correctness counts use it.
+**Noise control:** In the same session as the variant, the v0.2 prompt is rerun on the tuning split with every other setting unchanged. Against the official v0.2 run, only rule-based flips are reported: abstention, abstention-format violations, invalid citations, and missing citations. The rerun is not judged. It is reported for context only and is not part of the keep rule.
+**Reporting:** Paired counts of questions that flipped each way, for false abstention and for judged correct, each with a Newcombe hybrid score interval (decision 22). Every rate is reported with raw counts and a 95% Wilson interval. Each target-subset question's outcome is listed by ID. The counts decide; intervals are reported only.
+**Limitations:** The hypothesis and target subset come from failures on this same tuning split, so any measured gain is optimistic; the v1.0 held-out run is the unbiased check. Hosted generation is not bit-reproducible (decision 21), so a single flip may be noise; the noise control shows how many flips occur with no prompt change. One question is 2.8 points on 36 answerable and 17 points on 6 unanswerable.
+**Status:** accepted
+
 ## Leakage controls
 Each control lists its status and the point where it is implemented.
 
