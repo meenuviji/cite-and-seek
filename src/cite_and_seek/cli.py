@@ -155,6 +155,12 @@ def main() -> None:
     grade.add_argument("--run", dest="source_run", help="generation run_id (default: latest run)")
     score = calibrate_commands.add_parser("score", help="judge-owner agreement on owner-labeled IDs")
     score.add_argument("--judge-run", required=True, help="finished judge run_id")
+    owner_grade = eval_commands.add_parser(
+        "owner-grade", help="owner labels flipped answers blind to the judge (decision 24; "
+                            "prints golden content)")
+    owner_grade.add_argument("--run", dest="variant_run", required=True, help="variant run_id")
+    owner_grade.add_argument("--baseline", dest="baseline_run", required=True,
+                             help="baseline run_id (the official v0.2 run)")
     args = parser.parse_args()
     if args.command == "eval":
         from cite_and_seek.eval.runinfo import DirtyTreeError
@@ -202,3 +208,7 @@ def run_eval(args: argparse.Namespace) -> None:
             run_grade(args.source_run)
         else:
             run_score(args.judge_run)
+    elif args.eval_command == "owner-grade":
+        from cite_and_seek.eval.owner_grade import run_owner_grade
+
+        run_owner_grade(args.variant_run, args.baseline_run)
