@@ -100,6 +100,33 @@ Do not combine an abstention with a partial answer.
 4. Otherwise, answer directly and concisely."""
 
 
+def _replace_once(text: str, old: str, new: str) -> str:
+    if text.count(old) != 1:
+        raise RuntimeError(f"prompt variant: expected exactly one occurrence of {old[:40]!r}")
+    return text.replace(old, new)
+
+
+# Decision 24 (v0.3 preregistration): the single variable is the abstention criterion, which
+# spans rule 1's last sentence and rule 3's condition. Built from SYSTEM_PROMPT by exactly
+# those two replacements, so nothing else can differ.
+SYSTEM_PROMPT_V03_RELAXED = _replace_once(
+    _replace_once(
+        SYSTEM_PROMPT,
+        " If answering would require guessing or filling a gap the chunks leave open, treat the "
+        "answer as not contained in the chunks.",
+        ""),
+    "3. If the chunks do not contain enough information to answer the question, reply with "
+    "exactly one line and nothing else:",
+    "3. Answer if the retrieved chunks directly support the core of the answer, even if some "
+    "details are missing. State plainly which parts the chunks do not support. Abstain only if "
+    "no chunk supports the core answer. To abstain, reply with exactly one line and nothing else:")
+
+# Selectable generation prompts. v02 is the default and the official v0.2 prompt; the variant
+# is for the official generator only (decision 24).
+PROMPTS = {"v02": SYSTEM_PROMPT, "v03-relaxed": SYSTEM_PROMPT_V03_RELAXED}
+DEFAULT_PROMPT = "v02"
+
+
 @dataclass(frozen=True)
 class Answer:
     text: str
@@ -327,7 +354,10 @@ class OpenAIGenerator:
     Same system prompt and user message as the other generators, so only the model changes.
     """
 
-    def __init__(self, client: openai.OpenAI | None = None) -> None:
+    def __init__(self, client: openai.OpenAI | None = None, prompt_name: str = DEFAULT_PROMPT) -> None:
+        if prompt_name not in PROMPTS:
+            raise ValueError(f"unknown prompt {prompt_name!r}; choose from {tuple(PROMPTS)}")
+        self.system_prompt = PROMPTS[prompt_name]
         try:
             self.client = client or openai.OpenAI(timeout=OPENAI_TIMEOUT_S)
         except openai.OpenAIError as error:  # no key: the message never contains one
@@ -336,7 +366,7 @@ class OpenAIGenerator:
 
     def prompt(self, question: str, hits: list[Hit]) -> tuple[str, str]:
         """(system, user) exactly as generate() sends them, so counts match what runs."""
-        return SYSTEM_PROMPT, build_user_message(question, hits)
+        return self.system_prompt, build_user_message(question, hits)
 
     def generate(self, question: str, hits: list[Hit]) -> Answer:
         return self._complete(*self.prompt(question, hits))
@@ -418,7 +448,14 @@ def estimate_cost_usd(prompt_tokens: list[int]) -> float:
 
 
 def make_generator(name: str = DEFAULT_GENERATOR, closed_book: bool = False,
-                   knowledge: bool = False) -> Generator:
+                   knowledge: bool = False, prompt_name: str = DEFAULT_PROMPT) -> Generator:
+    if prompt_name != DEFAULT_PROMPT:
+        # Decision 24: the prompt variant is for the official generator's RAG runs only.
+        if closed_book or knowledge:
+            raise ValueError("--prompt applies to RAG runs only, not to closed-book variants")
+        if name != "openai":
+            raise ValueError(f"prompt {prompt_name!r} is implemented for openai only")
+        return OpenAIGenerator(prompt_name=prompt_name)
     if knowledge:
         # Built for the official generator only (decision 22).
         if name != "openai":
@@ -433,10 +470,11 @@ def make_generator(name: str = DEFAULT_GENERATOR, closed_book: bool = False,
     raise ValueError(f"unknown generator {name!r}; choose from {GENERATORS}")
 
 
-def generation_config(name: str = DEFAULT_GENERATOR) -> dict:
+def generation_config(name: str = DEFAULT_GENERATOR, prompt_name: str = DEFAULT_PROMPT) -> dict:
     """What every results file records about generation (pinned identifiers only)."""
     common = {"generator": name, "temperature": TEMPERATURE, "max_tokens": MAX_TOKENS,
-              "system_prompt_sha256": hashlib.sha256(SYSTEM_PROMPT.encode("utf-8")).hexdigest(),
+              "system_prompt_name": prompt_name,
+              "system_prompt_sha256": hashlib.sha256(PROMPTS[prompt_name].encode("utf-8")).hexdigest(),
               "price_per_mtok_usd": PRICE_PER_MTOK[name]}
     if name == "haiku":
         return {"model": MODEL_ID, **common}

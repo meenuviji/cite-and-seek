@@ -1,8 +1,10 @@
 """`cite-and-seek eval run`: generate answers for the split with the v0.1 pipeline.
 
 Answers are saved to reports/runs/<run_id>/answers.jsonl, where the judge
-(Commit F) and calibration read them; they are never regenerated. results/
-gets aggregates and IDs only (L7, L15).
+(Commit F) and calibration read them; they are never regenerated, except that
+`--regenerate-errors` regenerates a run's errored rows alone, with identical
+configuration (decision 24 error-remedy amendment). results/ gets aggregates
+and IDs only (L7, L15).
 """
 
 import json
@@ -10,18 +12,21 @@ import os
 import statistics
 import sys
 import time
+from datetime import UTC, datetime
 
 from dotenv import load_dotenv
 
 from cite_and_seek.cli import DEFAULT_K, build_retriever
 from cite_and_seek.eval import REPO_ROOT
 from cite_and_seek.eval.answer_checks import abstention_violations, check_citations
+from cite_and_seek.eval.decision24 import flatten
 from cite_and_seek.eval.golden import load_golden
-from cite_and_seek.eval.runinfo import (REPORTS_DIR, new_run_id, require_clean_tree,
+from cite_and_seek.eval.owner_grade import grades_dir, judge_exists
+from cite_and_seek.eval.runinfo import (REPORTS_DIR, RESULTS_DIR, new_run_id, require_clean_tree,
                                         run_config, sha256_text, write_results)
 from cite_and_seek.eval.stats import proportion
 from cite_and_seek.generation import (CLOSED_BOOK_KNOWLEDGE_SYSTEM_PROMPT, CLOSED_BOOK_SYSTEM_PROMPT,
-                                      COST_LIMIT_USD, DEFAULT_GENERATOR,
+                                      COST_LIMIT_USD, DEFAULT_GENERATOR, DEFAULT_PROMPT,
                                       OLLAMA_NUM_CTX, OLLAMA_NUM_PREDICT, OLLAMA_PROBE_NUM_CTX,
                                       OPENAI_CONTEXT_WINDOW, OPENAI_MAX_OUTPUT_TOKENS,
                                       PRICE_PER_MTOK, ContextOverflowError, CostLimitError,
@@ -37,16 +42,30 @@ def require_env_key(name: str) -> None:
         sys.exit(f"{name} is not set (expected in .env at the repository root)")
 
 
-def run_stage_name(closed_book: bool, knowledge: bool) -> str:
-    """Each variant has its own stage, so `latest` never mixes them (decision 22)."""
-    return "knowledge" if knowledge else "closedbook" if closed_book else "run"
+def run_stage_name(closed_book: bool, knowledge: bool, prompt_name: str = DEFAULT_PROMPT,
+                   noise_control: bool = False) -> str:
+    """Each variant has its own stage, so `latest` never mixes them (decisions 22, 24).
+
+    Only official v0.2-prompt RAG runs are stage "run"; the v0.3 prompt variant and the
+    noise-control rerun never become the latest "run" that the v0.2 summary reads.
+    """
+    if knowledge:
+        return "knowledge"
+    if closed_book:
+        return "closedbook"
+    if prompt_name == "v03-relaxed":
+        return "relaxed"
+    return "noise" if noise_control else "run"
 
 
 def run_generation(final: bool, closed_book: bool = False,
-                   generator_name: str = DEFAULT_GENERATOR, knowledge: bool = False) -> None:
+                   generator_name: str = DEFAULT_GENERATOR, knowledge: bool = False,
+                   prompt_name: str = DEFAULT_PROMPT, noise_control: bool = False) -> None:
     if closed_book and knowledge:
         sys.exit("choose one closed-book variant: --closed-book or --closed-book-knowledge")
-    stage = run_stage_name(closed_book, knowledge)
+    if noise_control and (prompt_name != DEFAULT_PROMPT or closed_book or knowledge):
+        sys.exit("--noise-control reruns the v02 RAG prompt only: no --prompt, no closed-book")
+    stage = run_stage_name(closed_book, knowledge, prompt_name, noise_control)
     closed_book = closed_book or knowledge  # both variants retrieve nothing
     require_clean_tree()
     if generator_name == "haiku":
@@ -55,10 +74,10 @@ def run_generation(final: bool, closed_book: bool = False,
         require_env_key("OPENAI_API_KEY")
     try:
         # Built first: a missing or changed local model stops the run before any work.
-        generator = make_generator(generator_name, closed_book, knowledge)
+        generator = make_generator(generator_name, closed_book, knowledge, prompt_name)
     except (GeneratorSetupError, ValueError) as error:
         sys.exit(str(error))
-    generation = generation_config(generator_name)
+    generation = generation_config(generator_name, prompt_name)
     price = PRICE_PER_MTOK[generator_name]
     questions, all_hits = retrieve_all(final, closed_book)
     if isinstance(generator, OllamaGenerator):
@@ -87,44 +106,16 @@ def run_generation(final: bool, closed_book: bool = False,
     rows = []
     with (detail_dir / "answers.jsonl").open("w", encoding="utf-8") as handle:
         for q, hits in zip(questions, all_hits):
-            start = time.perf_counter()
             try:
-                answer = generator.generate(q.question, hits)
-                error = None
-            except GenerationError as exc:
-                answer, error = None, str(exc)
+                row = generate_row(generator, q, hits, price)
             except ContextOverflowError as exc:
                 sys.exit(f"run {run_id} stopped at {q.id}, no results written: {exc}")
-            latency = time.perf_counter() - start
-            retrieved = [(h.chunk.source_path, h.chunk.start_line, h.chunk.end_line) for h in hits]
-            row = {
-                "id": q.id,
-                "answerable": q.answerable,
-                "retrieved": retrieved,
-                "latency_s": latency,
-                "error": error,
-            }
-            if answer:
-                row.update(text=answer.text, abstained=answer.abstained, model=answer.model,
-                           input_tokens=answer.input_tokens, output_tokens=answer.output_tokens,
-                           cached_input_tokens=answer.cached_input_tokens,
-                           reasoning_tokens=answer.reasoning_tokens,
-                           cost_usd=cost_usd(answer.input_tokens, answer.output_tokens,
-                                            answer.cached_input_tokens, price),
-                           request_id=answer.request_id)
             rows.append(row)
             handle.write(json.dumps(row) + "\n")
 
     # The model ID each response reported, so a vendor-side change is visible in results/.
     generation["response_models"] = sorted({r["model"] for r in rows if not r["error"]})
-    if knowledge:
-        extra = {"closed_book": True, "closed_book_variant": "knowledge", "k": 0,
-                 "closed_book_system_prompt_sha256": sha256_text(CLOSED_BOOK_KNOWLEDGE_SYSTEM_PROMPT)}
-    elif closed_book:
-        extra = {"closed_book": True, "closed_book_variant": "abstain", "k": 0,
-                 "closed_book_system_prompt_sha256": sha256_text(CLOSED_BOOK_SYSTEM_PROMPT)}
-    else:
-        extra = {"closed_book": False, "k": DEFAULT_K}
+    extra = run_extra(closed_book, knowledge, noise_control)
     payload = {"run_id": run_id, "stage": stage,
                "split": "held_out" if final else "tuning",
                "config": run_config(generation=generation, price_per_mtok_usd=price, **extra),
@@ -132,6 +123,133 @@ def run_generation(final: bool, closed_book: bool = False,
     path = write_results(run_id, payload)
     print_summary(payload)
     print(f"wrote {path}; answers in reports/runs/{run_id}/answers.jsonl")
+
+
+def generate_row(generator, q, hits, price: dict) -> dict:
+    """One answer row. A GenerationError is recorded in the row; ContextOverflowError propagates."""
+    start = time.perf_counter()
+    try:
+        answer = generator.generate(q.question, hits)
+        error = None
+    except GenerationError as exc:
+        answer, error = None, str(exc)
+    latency = time.perf_counter() - start
+    row = {"id": q.id, "answerable": q.answerable, "retrieved": retrieved_record(hits),
+           "latency_s": latency, "error": error}
+    if answer:
+        row.update(text=answer.text, abstained=answer.abstained, model=answer.model,
+                   input_tokens=answer.input_tokens, output_tokens=answer.output_tokens,
+                   cached_input_tokens=answer.cached_input_tokens,
+                   reasoning_tokens=answer.reasoning_tokens,
+                   cost_usd=cost_usd(answer.input_tokens, answer.output_tokens,
+                                    answer.cached_input_tokens, price),
+                   request_id=answer.request_id)
+    return row
+
+
+def retrieved_record(hits) -> list:
+    return [(h.chunk.source_path, h.chunk.start_line, h.chunk.end_line) for h in hits]
+
+
+def run_extra(closed_book: bool, knowledge: bool, noise_control: bool) -> dict:
+    """Run-level configuration that depends on the variant."""
+    if knowledge:
+        return {"closed_book": True, "closed_book_variant": "knowledge", "k": 0,
+                "closed_book_system_prompt_sha256": sha256_text(CLOSED_BOOK_KNOWLEDGE_SYSTEM_PROMPT)}
+    if closed_book:
+        return {"closed_book": True, "closed_book_variant": "abstain", "k": 0,
+                "closed_book_system_prompt_sha256": sha256_text(CLOSED_BOOK_SYSTEM_PROMPT)}
+    extra = {"closed_book": False, "k": DEFAULT_K}
+    if noise_control:
+        extra["purpose"] = "noise_control"  # decision 24: rule-based flips only, not judged
+    return extra
+
+
+# Configuration keys a regeneration may differ in from the recorded run.
+REGENERATION_ALLOWED_DIFFERENCES = ("git_commit", "git_dirty", "machine.", "generation.preflight.",
+                                    "generation.response_models")
+
+
+def regenerate_errors(run_id: str) -> None:
+    """Regenerate only a run's errored question IDs, with identical configuration (decision 24 amendment)."""
+    commit = require_clean_tree()
+    result_path = RESULTS_DIR / f"{run_id}.json"
+    if not result_path.is_file():
+        sys.exit(f"refusing to regenerate: no results/{run_id}.json")
+    payload = json.loads(result_path.read_text(encoding="utf-8"))
+    errored = payload["errors"]["ids"]
+    if not errored:
+        sys.exit(f"refusing to regenerate: {run_id} has no generation errors")
+    if grades_dir(run_id).exists():
+        sys.exit(f"refusing to regenerate: owner grading has started on {run_id}")
+    if judge_exists(run_id):
+        sys.exit(f"refusing to regenerate: a judge run on {run_id} already exists")
+    recorded = payload["config"]
+    if recorded["generation"].get("generator") != "openai":
+        sys.exit("refusing to regenerate: only openai runs can be regenerated")
+    prompt_name = recorded["generation"].get("system_prompt_name", DEFAULT_PROMPT)
+    knowledge = payload["stage"] == "knowledge"
+    closed_book = knowledge or payload["stage"] == "closedbook"
+    extra = run_extra(closed_book, knowledge, recorded.get("purpose") == "noise_control")
+    price = PRICE_PER_MTOK["openai"]
+    current = run_config(generation=generation_config("openai", prompt_name), price_per_mtok_usd=price,
+                         **extra)
+    old, new = flatten(recorded), flatten(current)
+    old.setdefault("generation.system_prompt_name", prompt_name)  # runs before the field existed
+    diffs = sorted(k for k in old.keys() | new.keys() if old.get(k) != new.get(k)
+                   and not any(k == a or (a.endswith(".") and k.startswith(a))
+                               for a in REGENERATION_ALLOWED_DIFFERENCES))
+    if diffs:
+        sys.exit(f"refusing to regenerate: configuration differs from {run_id} in {diffs}")
+
+    require_env_key("OPENAI_API_KEY")
+    try:
+        generator = make_generator("openai", closed_book, knowledge, prompt_name)
+    except (GeneratorSetupError, ValueError) as error:
+        sys.exit(str(error))
+    answers_path = REPORTS_DIR / run_id / "answers.jsonl"
+    lines = answers_path.read_text(encoding="utf-8").splitlines()
+    rows = [json.loads(line) for line in lines]
+    golden = {q.id: q for q in load_golden(final=payload["split"] == "held_out")}
+    retriever = None if closed_book else build_retriever()
+    targets = []
+    for row in rows:
+        if row["id"] in errored:
+            q = golden[row["id"]]
+            hits = [] if closed_book else retriever.search(q.question, DEFAULT_K)
+            if [list(r) for r in retrieved_record(hits)] != row["retrieved"]:
+                sys.exit(f"refusing to regenerate: retrieval for {q.id} differs from the recorded run")
+            targets.append((q, hits))
+    try:
+        counts = generator.preflight([generator.prompt(q.question, hits) for q, hits in targets])
+    except (ContextOverflowError, CostLimitError) as error:
+        sys.exit(f"refusing to regenerate: {error}")
+
+    regenerated = {}
+    for q, hits in targets:
+        try:
+            regenerated[q.id] = generate_row(generator, q, hits, price)
+        except ContextOverflowError as exc:
+            sys.exit(f"regeneration of {run_id} stopped at {q.id}, nothing written: {exc}")
+    history = payload.get("regenerations", [])
+    side_file = answers_path.parent / f"regenerated_from_{len(history) + 1}.jsonl"
+    side_file.write_text("".join(line + "\n" for line, row in zip(lines, rows) if row["id"] in errored),
+                         encoding="utf-8")
+    # Untouched rows keep their original bytes; only the errored rows are replaced.
+    answers_path.write_text("".join(
+        (json.dumps(regenerated[row["id"]]) if row["id"] in regenerated else line) + "\n"
+        for line, row in zip(lines, rows)), encoding="utf-8")
+    rows = [regenerated.get(row["id"], row) for row in rows]
+    summary = summarize(rows, price)
+    payload.update(summary)
+    payload["config"]["generation"]["response_models"] = sorted({r["model"] for r in rows if not r["error"]})
+    payload["regenerations"] = [*history, {
+        "utc": datetime.now(UTC).isoformat(timespec="seconds"), "git_commit": commit,
+        "ids": sorted(errored), "still_errored": summary["errors"]["ids"],
+        "preflight": openai_preflight_record(counts), "original_rows": side_file.name}]
+    path = write_results(run_id, payload)
+    print_summary(payload)
+    print(f"regenerated {sorted(errored)} in {run_id}; still errored: {summary['errors']['ids']}; wrote {path}")
 
 
 def retrieve_all(final: bool, closed_book: bool) -> tuple[list, list]:

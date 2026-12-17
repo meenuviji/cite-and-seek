@@ -12,7 +12,8 @@ from dotenv import load_dotenv
 
 from cite_and_seek.corpus import load_corpus, load_tokenizer
 from cite_and_seek.embedding import MiniLMEmbedder
-from cite_and_seek.generation import (DEFAULT_GENERATOR, GENERATORS, PRICE_PER_MTOK,
+from cite_and_seek.generation import (DEFAULT_GENERATOR, DEFAULT_PROMPT, GENERATORS,
+                                      PRICE_PER_MTOK, PROMPTS,
                                       ContextOverflowError, CostLimitError, GenerationError,
                                       GeneratorSetupError, OllamaGenerator, OpenAIGenerator,
                                       cost_usd, make_generator)
@@ -49,12 +50,13 @@ def search(question: str, k: int) -> None:
         print()
 
 
-def ask(question: str, k: int, generator_name: str = DEFAULT_GENERATOR) -> None:
+def ask(question: str, k: int, generator_name: str = DEFAULT_GENERATOR,
+        prompt_name: str = DEFAULT_PROMPT) -> None:
     # The API key is loaded into the environment at runtime only; it is never printed.
     load_dotenv(REPO_ROOT / ".env")
     try:
-        generator = make_generator(generator_name)
-    except GeneratorSetupError as error:
+        generator = make_generator(generator_name, prompt_name=prompt_name)
+    except (GeneratorSetupError, ValueError) as error:
         sys.exit(str(error))
     hits = build_retriever().search(question, k)
     if isinstance(generator, OllamaGenerator):
@@ -107,6 +109,11 @@ def add_generator_argument(command: argparse.ArgumentParser) -> None:
                          help=f"generation model (default {DEFAULT_GENERATOR}; decision 21)")
 
 
+def add_prompt_argument(command: argparse.ArgumentParser, help_text: str) -> None:
+    command.add_argument("--prompt", dest="prompt_name", choices=tuple(PROMPTS),
+                         default=DEFAULT_PROMPT, help=help_text)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="cite-and-seek")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -120,6 +127,8 @@ def main() -> None:
                              help=f"number of chunks to retrieve (default {DEFAULT_K})")
         if name == "ask":
             add_generator_argument(command)
+            add_prompt_argument(command, f"generation prompt (default {DEFAULT_PROMPT}); "
+                                         "smoke-test variants on dev-set queries only (decision 7)")
     eval_parser = commands.add_parser("eval", help="evaluation harness (aggregates and IDs only)")
     eval_commands = eval_parser.add_subparsers(dest="eval_command", required=True)
     split_commands = {}
@@ -133,6 +142,14 @@ def main() -> None:
         split_commands[name].add_argument("--final", action="store_true",
                                           help="use the held-out split (once, at v1.0)")
     add_generator_argument(split_commands["run"])
+    add_prompt_argument(split_commands["run"], f"generation prompt (default {DEFAULT_PROMPT}); "
+                                               "v03-relaxed is the decision 24 variant, stage 'relaxed'")
+    split_commands["run"].add_argument("--noise-control", action="store_true",
+                                       help="rerun the v02 prompt as decision 24's noise control "
+                                            "(stage 'noise'; not judged)")
+    split_commands["run"].add_argument("--regenerate-errors", metavar="RUN_ID",
+                                       help="regenerate only this run's errored question IDs with its "
+                                            "recorded configuration (decision 24 amendment); no other flags")
     split_commands["run"].add_argument("--closed-book", action="store_true",
                                        help="closed-book, abstention variant: no chunks (L13)")
     split_commands["run"].add_argument("--closed-book-knowledge", action="store_true",
@@ -155,6 +172,17 @@ def main() -> None:
     grade.add_argument("--run", dest="source_run", help="generation run_id (default: latest run)")
     score = calibrate_commands.add_parser("score", help="judge-owner agreement on owner-labeled IDs")
     score.add_argument("--judge-run", required=True, help="finished judge run_id")
+    owner_grade = eval_commands.add_parser(
+        "owner-grade", help="owner labels flipped answers blind to the judge (decision 24; "
+                            "prints golden content)")
+    owner_grade.add_argument("--run", dest="variant_run", required=True, help="variant run_id")
+    owner_grade.add_argument("--baseline", dest="baseline_run", required=True,
+                             help="baseline run_id (the official v0.2 run)")
+    d24 = eval_commands.add_parser("decision24", help="apply decision 24's keep rule (counts and IDs only)")
+    for flag, help_text in (("--baseline", "official v0.2 run_id"), ("--baseline-judge", "its judge run_id"),
+                            ("--variant", "v03-relaxed run_id"), ("--variant-judge", "its judge run_id"),
+                            ("--noise", "noise-control run_id")):
+        d24.add_argument(flag, required=True, help=help_text)
     args = parser.parse_args()
     if args.command == "eval":
         from cite_and_seek.eval.runinfo import DirtyTreeError
@@ -166,7 +194,7 @@ def main() -> None:
     elif args.command == "search":
         search(args.question, args.k)
     elif args.command == "ask":
-        ask(args.question, args.k, args.generator)
+        ask(args.question, args.k, args.generator, args.prompt_name)
 
 
 def run_eval(args: argparse.Namespace) -> None:
@@ -178,10 +206,23 @@ def run_eval(args: argparse.Namespace) -> None:
         from cite_and_seek.eval.retrieval_eval import run_retrieval
 
         run_retrieval(args.final)
+    elif args.eval_command == "run" and args.regenerate_errors:
+        # Every setting comes from the recorded run; any other flag is refused.
+        others = [flag for flag, set_ in (
+            ("--final", args.final), ("--closed-book", args.closed_book),
+            ("--closed-book-knowledge", args.closed_book_knowledge), ("--noise-control", args.noise_control),
+            ("--prompt", args.prompt_name != DEFAULT_PROMPT), ("--generator", args.generator != DEFAULT_GENERATOR),
+        ) if set_]
+        if others:
+            sys.exit(f"--regenerate-errors takes its configuration from the run; remove {others}")
+        from cite_and_seek.eval.run_stage import regenerate_errors
+
+        regenerate_errors(args.regenerate_errors)
     elif args.eval_command == "run":
         from cite_and_seek.eval.run_stage import run_generation
 
-        run_generation(args.final, args.closed_book, args.generator, args.closed_book_knowledge)
+        run_generation(args.final, args.closed_book, args.generator, args.closed_book_knowledge,
+                       args.prompt_name, args.noise_control)
     elif args.eval_command == "judge":
         from cite_and_seek.eval.judge_stage import run_judge
 
@@ -202,3 +243,11 @@ def run_eval(args: argparse.Namespace) -> None:
             run_grade(args.source_run)
         else:
             run_score(args.judge_run)
+    elif args.eval_command == "owner-grade":
+        from cite_and_seek.eval.owner_grade import run_owner_grade
+
+        run_owner_grade(args.variant_run, args.baseline_run)
+    elif args.eval_command == "decision24":
+        from cite_and_seek.eval.decision24 import run_decision24
+
+        run_decision24(args.baseline, args.baseline_judge, args.variant, args.variant_judge, args.noise)

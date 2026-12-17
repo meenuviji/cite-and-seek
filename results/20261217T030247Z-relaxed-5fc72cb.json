@@ -1,0 +1,168 @@
+{
+  "run_id": "20261217T030247Z-relaxed-5fc72cb",
+  "stage": "relaxed",
+  "split": "tuning",
+  "config": {
+    "git_commit": "5fc72cba888275e61f7c11809a3de7b4d8e76120",
+    "clean_tree_enforced": true,
+    "git_dirty": false,
+    "split": {
+      "seed": 2026,
+      "file_sha256": "5467a93d30859bcd487038fc9258539678cc22bd2a49d8016931a85f3526996c",
+      "golden_sha256": "c500a308e3510d617561d035c8b90d7d7f004dfe3e108d127a3c6056c2a9acb5"
+    },
+    "embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
+    "chunk_tokens": 200,
+    "retriever": "dense, numpy brute-force cosine",
+    "pipeline_k": 5,
+    "generation": {
+      "model": "gpt-5.4-mini-2026-03-17",
+      "api": "responses",
+      "reasoning_effort": "none",
+      "temperature_note": "accepted only with reasoning effort none (live API, 2026-12-10)",
+      "max_output_tokens": 4096,
+      "truncation": "disabled",
+      "store": false,
+      "context_window": 400000,
+      "cost_limit_usd": 3.0,
+      "generator": "openai",
+      "temperature": 0.0,
+      "max_tokens": 4096,
+      "system_prompt_name": "v03-relaxed",
+      "system_prompt_sha256": "fd98f8010698698c5454e2d94611c4b065f1d8968c6f14ac93d134a948a3867e",
+      "price_per_mtok_usd": {
+        "input": 0.75,
+        "cached_input": 0.075,
+        "output": 4.5
+      },
+      "preflight": {
+        "max_prompt_tokens": 1162,
+        "headroom_tokens": 394742,
+        "counted_with": "responses.input_tokens.count",
+        "check": "max_prompt_tokens + max_output_tokens <= context_window, before any answer",
+        "estimated_cost_usd_upper_bound": 0.803786,
+        "cost_limit_usd": 3.0
+      },
+      "response_models": [
+        "gpt-5.4-mini-2026-03-17"
+      ]
+    },
+    "machine": {
+      "chip": "Apple M5",
+      "ram_gb": 16.0,
+      "os": "macOS-27.0.1-arm64-arm-64bit"
+    },
+    "versions": {
+      "python": "3.12.15",
+      "sentence-transformers": "6.1.0",
+      "numpy": "2.5.3",
+      "torch": "2.14.1",
+      "anthropic": "1.12.0",
+      "openai": "3.60.0",
+      "google-genai": "2.33.0",
+      "httpx": "0.28.1"
+    },
+    "price_per_mtok_usd": {
+      "input": 0.75,
+      "cached_input": 0.075,
+      "output": 4.5
+    },
+    "closed_book": false,
+    "k": 5
+  },
+  "n_questions": 42,
+  "errors": {
+    "count": 0,
+    "ids": []
+  },
+  "metrics": {
+    "correct_abstention": {
+      "count": 2,
+      "n": 6,
+      "rate": 0.3333333333333333,
+      "ci95": [
+        0.09677141110578041,
+        0.700006684861608
+      ],
+      "interval": "wilson"
+    },
+    "false_abstention": {
+      "count": 0,
+      "n": 36,
+      "rate": 0.0,
+      "ci95": [
+        0.0,
+        0.09641862859446367
+      ],
+      "interval": "wilson"
+    },
+    "abstention_format_violation": {
+      "count": 0,
+      "n": 2,
+      "rate": 0.0,
+      "ci95": [
+        0.0,
+        0.6576197724933469
+      ],
+      "interval": "wilson",
+      "by_type": {}
+    },
+    "citation_validity": {
+      "count": 77,
+      "n": 77,
+      "rate": 1.0,
+      "ci95": [
+        0.9524815747175658,
+        0.9999999999999999
+      ],
+      "interval": "wilson"
+    },
+    "answers_without_citations": {
+      "count": 1,
+      "n": 40,
+      "rate": 0.025,
+      "ci95": [
+        0.0044268315026814095,
+        0.1288136896347409
+      ],
+      "interval": "wilson"
+    },
+    "answers_with_invalid_citation": {
+      "count": 0,
+      "n": 40,
+      "rate": 0.0,
+      "ci95": [
+        0.0,
+        0.08762160119728664
+      ],
+      "interval": "wilson"
+    }
+  },
+  "ids": {
+    "false_abstention": [],
+    "missed_abstention": [
+      "Q046",
+      "Q047",
+      "Q048",
+      "Q050"
+    ],
+    "format_violation": [],
+    "without_citations": [
+      "Q021"
+    ],
+    "invalid_citation": []
+  },
+  "usage": {
+    "input_tokens": 39522,
+    "output_tokens": 3812,
+    "cached_input_tokens": 0,
+    "reasoning_tokens": 0,
+    "cost_usd": 0.046795
+  },
+  "latency_s": {
+    "mean": 1.126381574381542,
+    "median": 0.9138138749985956,
+    "p90": 1.302554959023837,
+    "scope": "generation call only, per question"
+  }
+}

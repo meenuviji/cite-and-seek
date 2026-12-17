@@ -36,10 +36,9 @@ LLM-as-judge model (vector store resolved in decision 5; generation LLM resolved
 - v0.0: Golden eval set, incident scenarios, evaluation README (complete)
 - v0.1: Naive baseline CLI RAG, no optimization
 - v0.2: Evaluation harness (recall@k, LLM-as-judge, abstention rate)
-- v0.3: Chunking experiments, one variable at a time
-- v0.4: Hybrid search and reranking, only if justified by measured improvement
-- v0.5: Cost and latency profiling, abstention behavior
-- v1.0: Deployment and experiment-log writeup
+- v0.3: Abstention-prompt experiment, one variant, preregistered (decision 23)
+- v1.0: One held-out final run with a frozen config, failure taxonomy, docs/RESULTS.md. No deployment.
+- After v1.0: chunking, hybrid retrieval and reranking, deployment (decision 23)
 - v2.0 (planned after v1.0): agentic search vs. RAG on the same model (GPT-5.4 mini, decision 21); v1.0's RAG results are the RAG arm
 
 Work only on the current checkpoint. Do not build ahead.
