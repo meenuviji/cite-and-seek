@@ -175,6 +175,11 @@ def main() -> None:
     owner_grade.add_argument("--run", dest="variant_run", required=True, help="variant run_id")
     owner_grade.add_argument("--baseline", dest="baseline_run", required=True,
                              help="baseline run_id (the official v0.2 run)")
+    d24 = eval_commands.add_parser("decision24", help="apply decision 24's keep rule (counts and IDs only)")
+    for flag, help_text in (("--baseline", "official v0.2 run_id"), ("--baseline-judge", "its judge run_id"),
+                            ("--variant", "v03-relaxed run_id"), ("--variant-judge", "its judge run_id"),
+                            ("--noise", "noise-control run_id")):
+        d24.add_argument(flag, required=True, help=help_text)
     args = parser.parse_args()
     if args.command == "eval":
         from cite_and_seek.eval.runinfo import DirtyTreeError
@@ -227,3 +232,7 @@ def run_eval(args: argparse.Namespace) -> None:
         from cite_and_seek.eval.owner_grade import run_owner_grade
 
         run_owner_grade(args.variant_run, args.baseline_run)
+    elif args.eval_command == "decision24":
+        from cite_and_seek.eval.decision24 import run_decision24
+
+        run_decision24(args.baseline, args.baseline_judge, args.variant, args.variant_judge, args.noise)
