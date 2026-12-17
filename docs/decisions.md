@@ -210,6 +210,17 @@ RAG gain is reported against the knowledge variant. Both gain rows, against each
 **Scope:** The knowledge variant is implemented for the official generator (`openai`) only. The judge grades answerable questions only, as for every run. On unanswerable questions, the knowledge variant's answers are reported only as a count of questions it answered instead of abstaining.
 **Status:** accepted
 
+## 23. Roadmap revised after v0.2
+**Decision:** The roadmap from v0.3 to v1.0 is replaced.
+- **v0.3:** An abstention-prompt experiment with one variant, preregistered (L11) before it runs. It replaces the original v0.3 chunking experiment.
+- **v1.0:** One final run on the held-out split (decision 17) with a frozen configuration, a failure taxonomy, and `docs/RESULTS.md`. No deployment.
+- **Moved to after v1.0:** chunking experiments (including decision 12), hybrid retrieval and reranking, and deployment.
+- **v2.0:** Unchanged (decision 21).
+
+The former v0.4 (hybrid search and reranking) moves to after v1.0. The former v0.5 is dropped as a separate checkpoint: every run already records cost and latency (decision 21), and abstention behavior is the subject of v0.3.
+**Rationale:** In the official v0.2 run (`results/v0.2-summary.md`), false abstention was the largest failure that can be fixed: 8 of 36 answerable tuning-split questions were abstained on, 5 of them with a correct file among the top 5 chunks. The answer format and citations already work: 0 of 14 abstentions violated the format, and 46 of 46 citations matched a retrieved chunk. Retrieval ranking is a real but separate problem: hit@1 is 9/36 = 25% against hit@5 of 31/36 = 86%. That gap justifies trying chunking, hybrid retrieval, and reranking later, but the evidence already reaches the generator, so an abstention prompt is the more direct fix. One variant keeps the experiment a single-variable change on a tuning split with only 36 answerable and 6 unanswerable questions.
+**Status:** accepted
+
 ## Leakage controls
 Each control lists its status and the point where it is implemented.
 
