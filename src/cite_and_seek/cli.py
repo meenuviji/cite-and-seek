@@ -6,11 +6,16 @@ import time
 from pathlib import Path
 
 import anthropic
+import httpx
+import openai
 from dotenv import load_dotenv
 
 from cite_and_seek.corpus import load_corpus, load_tokenizer
 from cite_and_seek.embedding import MiniLMEmbedder
-from cite_and_seek.generation import GenerationError, HaikuGenerator
+from cite_and_seek.generation import (DEFAULT_GENERATOR, GENERATORS, PRICE_PER_MTOK,
+                                      ContextOverflowError, CostLimitError, GenerationError,
+                                      GeneratorSetupError, OllamaGenerator, OpenAIGenerator,
+                                      cost_usd, make_generator)
 from cite_and_seek.retrieval import DenseRetriever, Hit, NumpyIndex
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -44,15 +49,34 @@ def search(question: str, k: int) -> None:
         print()
 
 
-def ask(question: str, k: int) -> None:
+def ask(question: str, k: int, generator_name: str = DEFAULT_GENERATOR) -> None:
     # The API key is loaded into the environment at runtime only; it is never printed.
     load_dotenv(REPO_ROOT / ".env")
+    try:
+        generator = make_generator(generator_name)
+    except GeneratorSetupError as error:
+        sys.exit(str(error))
     hits = build_retriever().search(question, k)
+    if isinstance(generator, OllamaGenerator):
+        try:
+            generator.preflight([generator.prompt(question, hits)])
+        except ContextOverflowError as error:
+            sys.exit(f"refusing to answer: {error}")
+        generator.warm_up()  # model load, kept out of the latency below
+    if isinstance(generator, OpenAIGenerator):
+        try:
+            generator.preflight([generator.prompt(question, hits)])
+        except (ContextOverflowError, CostLimitError) as error:
+            sys.exit(f"refusing to answer: {error}")
+        except openai.APIError as error:
+            sys.exit(f"OpenAI error during pre-flight: {type(error).__name__}")
     start = time.perf_counter()
     try:
-        answer = HaikuGenerator().generate(question, hits)
-    except GenerationError as error:
+        answer = generator.generate(question, hits)
+    except (GenerationError, ContextOverflowError) as error:
         sys.exit(f"generation stopped early: {error}")
+    except httpx.HTTPError as error:
+        sys.exit(f"Ollama error: {type(error).__name__}: {error}")
     except anthropic.APIStatusError as error:
         request_id = error.response.headers.get("request-id")
         sys.exit(f"API error: {type(error).__name__} (status {error.status_code}, request {request_id})")
@@ -60,14 +84,27 @@ def ask(question: str, k: int) -> None:
         sys.exit(f"API connection error: {type(error).__name__}")
     except anthropic.AnthropicError as error:
         sys.exit(f"API client error: {type(error).__name__}")
+    except openai.APIStatusError as error:
+        sys.exit(f"OpenAI error: {type(error).__name__} (status {error.status_code}, "
+                 f"request {error.request_id})")
+    except openai.OpenAIError as error:
+        sys.exit(f"OpenAI client error: {type(error).__name__}")
     latency = time.perf_counter() - start
 
     print(answer.text)
     print("\nRetrieved:")
     for rank, hit in enumerate(hits, start=1):
         print(f"  [{rank}] {hit.score:.4f}  {citation(hit)}")
+    cost = cost_usd(answer.input_tokens, answer.output_tokens, answer.cached_input_tokens,
+                    PRICE_PER_MTOK[generator_name])
     print(f"\n{answer.model} | abstained={answer.abstained} | in {answer.input_tokens} "
-          f"/ out {answer.output_tokens} tokens | {latency:.2f}s | request {answer.request_id}")
+          f"/ out {answer.output_tokens} tokens | ${cost:.6f} | {latency:.2f}s"
+          + (f" | request {answer.request_id}" if answer.request_id else ""))
+
+
+def add_generator_argument(command: argparse.ArgumentParser) -> None:
+    command.add_argument("--generator", choices=GENERATORS, default=DEFAULT_GENERATOR,
+                         help=f"generation model (default {DEFAULT_GENERATOR}; decision 21)")
 
 
 def main() -> None:
@@ -81,8 +118,87 @@ def main() -> None:
         command.add_argument("question")
         command.add_argument("-k", type=positive_int, default=DEFAULT_K,
                              help=f"number of chunks to retrieve (default {DEFAULT_K})")
+        if name == "ask":
+            add_generator_argument(command)
+    eval_parser = commands.add_parser("eval", help="evaluation harness (aggregates and IDs only)")
+    eval_commands = eval_parser.add_subparsers(dest="eval_command", required=True)
+    split_commands = {}
+    for name, help_text in (
+        ("check", "load golden set and incidents, normalize paths, report counts"),
+        ("retrieval", "file-level hit@k, recall@k, MRR on the golden split"),
+        ("run", "generate answers for the golden split; abstention and citation checks"),
+        ("judge", "grade a saved run's answers with the LLM judge (uncalibrated in v0.2)"),
+    ):
+        split_commands[name] = eval_commands.add_parser(name, help=help_text)
+        split_commands[name].add_argument("--final", action="store_true",
+                                          help="use the held-out split (once, at v1.0)")
+    add_generator_argument(split_commands["run"])
+    split_commands["run"].add_argument("--closed-book", action="store_true",
+                                       help="closed-book, abstention variant: no chunks (L13)")
+    split_commands["run"].add_argument("--closed-book-knowledge", action="store_true",
+                                       help="closed-book, own-knowledge variant: no chunks, "
+                                            "no abstention rule (decision 22)")
+    split_commands["judge"].add_argument("--run", dest="source_run",
+                                         help="run_id to judge (default: latest run)")
+    split_commands["judge"].add_argument("--closed-book", action="store_true",
+                                         help="default to the latest closed-book run")
+    split_commands["judge"].add_argument("--closed-book-knowledge", action="store_true",
+                                         help="default to the latest closed-book knowledge run")
+    split_commands["judge"].add_argument("--resume", metavar="JUDGE_RUN_ID",
+                                         help="continue an interrupted judge run with the same judge")
+    eval_commands.add_parser("incidents", help="incident retrieval with leave-one-out by file")
+    eval_commands.add_parser("dev-overlap", help="dev-query similarity to golden questions (L12)")
+    calibrate = eval_commands.add_parser("calibrate", help="blind owner grading for judge calibration")
+    calibrate_commands = calibrate.add_subparsers(dest="calibrate_command", required=True)
+    grade = calibrate_commands.add_parser(
+        "grade", help="owner labels generated answers one at a time (prints golden content)")
+    grade.add_argument("--run", dest="source_run", help="generation run_id (default: latest run)")
+    score = calibrate_commands.add_parser("score", help="judge-owner agreement on owner-labeled IDs")
+    score.add_argument("--judge-run", required=True, help="finished judge run_id")
     args = parser.parse_args()
-    if args.command == "search":
+    if args.command == "eval":
+        from cite_and_seek.eval.runinfo import DirtyTreeError
+
+        try:
+            run_eval(args)
+        except DirtyTreeError as error:
+            sys.exit(str(error))
+    elif args.command == "search":
         search(args.question, args.k)
     elif args.command == "ask":
-        ask(args.question, args.k)
+        ask(args.question, args.k, args.generator)
+
+
+def run_eval(args: argparse.Namespace) -> None:
+    if args.eval_command == "check":
+        from cite_and_seek.eval.check import run_check
+
+        run_check(args.final)
+    elif args.eval_command == "retrieval":
+        from cite_and_seek.eval.retrieval_eval import run_retrieval
+
+        run_retrieval(args.final)
+    elif args.eval_command == "run":
+        from cite_and_seek.eval.run_stage import run_generation
+
+        run_generation(args.final, args.closed_book, args.generator, args.closed_book_knowledge)
+    elif args.eval_command == "judge":
+        from cite_and_seek.eval.judge_stage import run_judge
+
+        run_judge(args.source_run, args.closed_book, args.final, args.resume,
+                  args.closed_book_knowledge)
+    elif args.eval_command == "incidents":
+        from cite_and_seek.eval.incidents_eval import run_incidents
+
+        run_incidents()
+    elif args.eval_command == "dev-overlap":
+        from cite_and_seek.eval.dev_overlap import run_dev_overlap
+
+        run_dev_overlap()
+    elif args.eval_command == "calibrate":
+        from cite_and_seek.eval.calibrate import run_grade, run_score
+
+        if args.calibrate_command == "grade":
+            run_grade(args.source_run)
+        else:
+            run_score(args.judge_run)
