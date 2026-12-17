@@ -10,7 +10,8 @@ import json
 import random
 import sys
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from datetime import date
 from typing import Protocol
 
 import httpx
@@ -24,6 +25,21 @@ MAX_ATTEMPTS = 6
 BASE_DELAY_S = 2.0
 # Without a timeout a stalled request waits forever; a timed-out request is retried.
 REQUEST_TIMEOUT_MS = 60_000
+
+# Judge cost (decision 14, 2026-12-16 judge-cost amendment). gemini-3.6-flash, Standard tier,
+# USD per million tokens; the output price includes thinking tokens. Every row is as stated
+# on Google's official pricing page; "from"/"until" are inclusive UTC dates.
+PRICING_SOURCE = {"source_url": "https://ai.google.dev/gemini-api/docs/pricing",
+                  "served_from": "https://aistudio.google.com/docs/pricing",
+                  "accessed": "2026-12-16"}
+JUDGE_PRICES = (
+    {"id": "through-2026-12-31", "from": None, "until": "2026-12-31",
+     "input": 0.75, "cached_input": 0.075, "output": 3.75, **PRICING_SOURCE},
+    {"id": "from-2027-01-01", "from": "2027-01-01", "until": None,
+     "input": 1.50, "cached_input": 0.15, "output": 7.50, **PRICING_SOURCE},
+)
+# Refuse any judge run whose upper-bound cost exceeds this; separate from the generator's.
+JUDGE_COST_LIMIT_USD = 20.00
 
 JUDGE_SYSTEM_PROMPT = """\
 You grade a candidate answer to a question about a software codebase against a reference answer and a list of expected facts, written by an expert who verified them by reading the code. Judge only whether the candidate's factual content agrees with the reference.
@@ -49,18 +65,62 @@ RESPONSE_SCHEMA = {
 
 
 @dataclass(frozen=True)
+class JudgeUsage:
+    """Tokens one judge response reported. cached is part of prompt; thoughts are billed as output."""
+    prompt_tokens: int
+    cached_tokens: int
+    output_tokens: int
+    thoughts_tokens: int
+
+    @classmethod
+    def from_response(cls, response) -> "JudgeUsage":
+        meta = response.usage_metadata
+        return cls(prompt_tokens=meta.prompt_token_count or 0,
+                   cached_tokens=meta.cached_content_token_count or 0,
+                   output_tokens=meta.candidates_token_count or 0,
+                   thoughts_tokens=meta.thoughts_token_count or 0)
+
+
+@dataclass(frozen=True)
 class Verdict:
     label: str
     reason: str
+    usage: JudgeUsage | None = None
 
 
 class JudgeError(RuntimeError):
     """The judge returned something other than a valid verdict."""
 
+    usage: JudgeUsage | None = None  # set when a billed response failed to parse
+
+
+def price_for(day: date) -> dict:
+    """The JUDGE_PRICES row in effect on a UTC date."""
+    iso = day.isoformat()
+    for row in JUDGE_PRICES:
+        if (row["from"] is None or iso >= row["from"]) and (row["until"] is None or iso <= row["until"]):
+            return row
+    raise ValueError(f"no judge price in effect on {iso}")
+
+
+def judge_cost_usd(usage: JudgeUsage, price: dict) -> float:
+    return ((usage.prompt_tokens - usage.cached_tokens) * price["input"]
+            + usage.cached_tokens * price["cached_input"]
+            + (usage.output_tokens + usage.thoughts_tokens) * price["output"]) / 1e6
+
+
+def upper_bound_usd(input_counts: list[int], output_limit: int, price: dict) -> float:
+    """Every input token uncached, every response at the model's maximum output."""
+    return sum(n * price["input"] + output_limit * price["output"] for n in input_counts) / 1e6
+
 
 class Judge(Protocol):
     def grade(self, question: str, reference: str, facts: tuple[str, ...],
               candidate: str) -> Verdict: ...
+
+    def count_input_tokens(self, text: str) -> int: ...
+
+    def output_token_limit(self) -> int: ...
 
 
 def build_judge_message(question: str, reference: str, facts: tuple[str, ...],
@@ -95,7 +155,6 @@ class GeminiJudge:
             try:
                 response = self.client.models.generate_content(
                     model=self.model, contents=contents, config=self.config)
-                return parse_verdict(response.text)
             except (errors.APIError, httpx.TimeoutException) as error:
                 retryable = isinstance(error, httpx.TimeoutException) or is_retryable(error)
                 if not retryable or attempt == MAX_ATTEMPTS - 1:
@@ -107,7 +166,23 @@ class GeminiJudge:
                 print(f"    judge: {code}, retry {attempt + 1}/{MAX_ATTEMPTS - 1} in {delay:.0f}s",
                       file=sys.stderr, flush=True)
                 time.sleep(delay)
+                continue
+            usage = JudgeUsage.from_response(response)
+            try:
+                verdict = parse_verdict(response.text)
+            except JudgeError as error:
+                error.usage = usage
+                raise
+            return replace(verdict, usage=usage)
         raise JudgeError("unreachable")
+
+    def count_input_tokens(self, text: str) -> int:
+        """Tokens in text as plain contents. The Gemini API's count_tokens rejects
+        system_instruction, so callers count the system prompt as text and add it."""
+        return self.client.models.count_tokens(model=self.model, contents=text).total_tokens
+
+    def output_token_limit(self) -> int:
+        return self.client.models.get(model=self.model).output_token_limit
 
 
 def parse_verdict(text: str | None) -> Verdict:
