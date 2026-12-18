@@ -39,6 +39,7 @@ from cite_and_seek.eval.calibrate import labels_path
 from cite_and_seek.eval.decision24 import flatten
 from cite_and_seek.eval.golden import load_golden
 from cite_and_seek.eval.owner_grade import grades_dir, judge_exists
+from cite_and_seek.eval.prose_review import review_dir
 from cite_and_seek.eval.run_stage import REGENERATION_ALLOWED_DIFFERENCES, fmt, require_env_key
 from cite_and_seek.eval.runinfo import (REPORTS_DIR, RESULTS_DIR, new_run_id, require_clean_tree, run_config,
                                         sha256_text, write_results)
@@ -217,7 +218,7 @@ def regenerate_api_errors(run_id: str) -> None:
     errored = payload["errors"]["ids"]  # api_error only
     if not errored:
         sys.exit(f"refusing to regenerate: {run_id} has no api_error questions")
-    if grades_dir(run_id).exists() or labels_path(run_id).exists():
+    if grades_dir(run_id).exists() or labels_path(run_id).exists() or review_dir(run_id).exists():
         sys.exit(f"refusing to regenerate: owner grading has started on {run_id}")
     if judge_exists(run_id):
         sys.exit(f"refusing to regenerate: a judge run on {run_id} already exists")
