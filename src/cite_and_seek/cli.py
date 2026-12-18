@@ -144,6 +144,9 @@ def main() -> None:
     add_generator_argument(split_commands["run"])
     add_prompt_argument(split_commands["run"], f"generation prompt (default {DEFAULT_PROMPT}); "
                                                "v03-relaxed is the decision 24 variant, stage 'relaxed'")
+    split_commands["run"].add_argument("--system", choices=("rag", "agent"), default="rag",
+                                       help="rag (default) or agent: the v2.0 agent (decision 26; "
+                                            "stage 'agent'; tuning split until the freeze)")
     split_commands["run"].add_argument("--noise-control", action="store_true",
                                        help="rerun the v02 prompt as decision 24's noise control "
                                             "(stage 'noise'; not judged)")
@@ -218,12 +221,25 @@ def run_eval(args: argparse.Namespace) -> None:
             ("--final", args.final), ("--closed-book", args.closed_book),
             ("--closed-book-knowledge", args.closed_book_knowledge), ("--noise-control", args.noise_control),
             ("--prompt", args.prompt_name != DEFAULT_PROMPT), ("--generator", args.generator != DEFAULT_GENERATOR),
+            ("--system", args.system != "rag"),
         ) if set_]
         if others:
             sys.exit(f"--regenerate-errors takes its configuration from the run; remove {others}")
         from cite_and_seek.eval.run_stage import regenerate_errors
 
         regenerate_errors(args.regenerate_errors)
+    elif args.eval_command == "run" and args.system == "agent":
+        # The agent arm has one configuration (decision 26); no RAG variant flag applies.
+        others = [flag for flag, set_ in (
+            ("--closed-book", args.closed_book), ("--closed-book-knowledge", args.closed_book_knowledge),
+            ("--noise-control", args.noise_control), ("--prompt", args.prompt_name != DEFAULT_PROMPT),
+            ("--generator", args.generator != DEFAULT_GENERATOR),
+        ) if set_]
+        if others:
+            sys.exit(f"--system agent takes no RAG variant flags; remove {others}")
+        from cite_and_seek.eval.agent_run import run_agent
+
+        run_agent(args.final)
     elif args.eval_command == "run":
         from cite_and_seek.eval.run_stage import run_generation
 
