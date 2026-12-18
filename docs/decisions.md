@@ -351,6 +351,24 @@ An ID that the agent abstained on or halted on has no owner label, and it counts
 - **Q015 sub-claim measure:** for the absence question, report whether `grep` was called and how many times, since no single file holds an absence.
 - **Incorrect guard:** counts the judge label `incorrect` only. Halted runs count as not correct in the primary metric and are reported by reason, but are not added to the guard, so a single failure is never counted twice.
 **Note (2026-12-18), owner-check tool:** The owner check uses `eval agent-grade` rather than the decision 15 calibration tool (`eval calibrate grade`). Decision 26 requires sub-claim additions and a refusal once a judge run on the run exists, and that tool has neither. `eval agent-grade` reuses that tool's sampling function, label format, and display, so the method is unchanged. Agreement with the judge is reported separately for the random 15 and for the sub-claim additions.
+**Revision log (2026-12-18), agent instructions revision 1 of at most 2:** Decided on agent behaviour only, from the tuning run's terminal states and tool-call counts. No agent run had been judged, and no judge output on any agent run had been seen.
+- **Hashes:** `AGENT_INSTRUCTIONS` sha256, revision 0 `c22428b94885ab0311ad8b73909d56a4eab10d32be0d781a92bf800cf5915241`, revision 1 `90aa0414d1c50d0c0b3978f7e7908d9b455ffd376877d638241e74b10438f59e`.
+- **Prompting result:** tuning run `20261218T223927Z-agent-84bea33` (revision 0; results committed in `32881b0`; not judged), aggregates and IDs only:
+  - 42 questions: 29 validated answers, 10 abstentions, 3 halted.
+  - Halted by reason: `validation_failed_twice` 3 (Q011, Q027, Q031); no other reason; 0 `api_error`.
+  - 31 of 42 questions ended after a single `semantic_search`.
+  - `grep` was called on 1 question (Q053, unanswerable); `read_file` on 6.
+  - Q015 abstained without calling `grep`. Q021, Q033, and Q034 never called `read_file`.
+  - Total cost $0.1180.
+- **Diff:** one paragraph inserted between the tool descriptions and "Rules:"; nothing else in the instructions changed.
+
+```diff
+ You answer questions about the source code and documentation of an ecommerce API. You investigate the codebase with tools: semantic_search returns chunks of code and documentation, each with a file path and a line range; grep finds the lines that contain a literal string; read_file returns numbered lines of a file. You end your work by calling propose_answer or abstain.
+ 
++Investigation strategy: before proposing an answer, check that the lines you will cite contain everything the answer depends on. If the answer depends on a name defined elsewhere, such as a constant, mapping, enum, class or function, use grep to find where it is defined and read_file to read the definition. If the question asks whether something ever happens or exists, search the corpus with grep before concluding; an absence can only be concluded after a search finds nothing. Abstain only after these checks.
++
+ Rules:
+```
 **Status:** accepted
 
 ## Leakage controls
