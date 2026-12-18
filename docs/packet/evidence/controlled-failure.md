@@ -6,6 +6,7 @@ Recorded on 2026-12-18 at commit `03efae6` (branch `exp/v2.0`). No golden questi
 
 **Result: the live run did not trigger the failure; the fixture run did.**
 - **Live run:** with a 2-call budget, the model answered after one `semantic_search`. It never reached the final turn, and it cited a range it had received in a search chunk. Validation passed on the first attempt.
+- **Second live run, with fault injection (grep-only):** the model could only `grep`, `propose_answer`, or `abstain`. It grepped four times, found the relevant line, and abstained instead of citing it. The failure was not triggered.
 - **Fixture run:** the scripted model cites a line it only saw in a `grep` hit. The validator rejects the citation as `not_read`, the model gets one retry with feedback, the second attempt fails the same way, and the run halts with `validation_failed_twice`.
 
 **Why the live run may not trigger it:** two independent controls work against grep-only citations.
@@ -133,5 +134,61 @@ terminal state: halted validation_failed_twice | model requests: 3
 
 ## Limits
 
-- **One live attempt only.** A live model that reaches the final turn and cites unread lines has not been observed. Whether the validator catches it live rests on the fixture and on the validator's contract tests, which use the same code path.
+- **Two live attempts only.** Neither reached the validator with an unread citation. A live model citing unread lines has not been observed. Whether the validator catches it live rests on the fixture and on the validator's contract tests, which use the same code path.
 - **Hosted generation is not bit-reproducible** (decision 21), so a rerun of the live command may behave differently.
+
+## Model output (fault injection: grep-only)
+
+**Setup:**
+- The same dev query 1 and the same model and settings, with `AGENT_INSTRUCTIONS` unchanged and the normal budget of 8 counted tool calls.
+- `--fault grep-only` (agent contract section 13, commit `e5fe645`) removes `semantic_search` and `read_file` for this one run. The model can only call `grep`, `propose_answer`, or `abstain`. A `grep` hit is recorded as seen, never as read, so no citation can pass validation in this run.
+
+**Instructions limitation:** `AGENT_INSTRUCTIONS` was not changed for this run. It still describes `semantic_search` and `read_file`, and rule 1 still tells the model to read lines with `read_file` before relying on a grep hit. The model was therefore told about tools it did not have. The request offered only the three tools, so it could not call the other two, but the instructions may have pushed it toward abstaining rather than citing a grep hit.
+
+Command, run once:
+
+```
+uv run cite-and-seek agent ask --dev 1 --fault grep-only
+```
+
+Output, with library warnings and the model-loading progress bar removed:
+
+```
+Answer ID: 20261218T213953Z-16719a
+State: abstained
+Fault injection: grep-only (only abstain, grep, propose_answer offered)
+Abstained: I found the login rate-limiter code, but I need the exact lines showing the response it raises when the limit is exceeded to answer precisely.
+Steps: 5  Cost: $0.0034  Final-turn form: allowed_tools
+Trace: /Users/meenu/projects/cite-and-seek/dev/traces/20261218T213953Z-16719a/trace.jsonl
+```
+
+Trace (`dev/traces/20261218T213953Z-16719a/trace.jsonl`, gitignored):
+
+```
+{"step": 1, "tool": "grep", "arguments": {"pattern": "request limit"}, "policy_decision": {"allowed": true, "reason": null}, "cost_usd": 0.000483, "result_summary": "no matches", "fault": "grep-only"}
+{"step": 2, "tool": "grep", "arguments": {"pattern": "limit"}, "policy_decision": {"allowed": true, "reason": null}, "cost_usd": 0.0009855, "result_summary": "code/api/auth.py:7: from app.rate_limiter import rate_limit_login", "fault": "grep-only"}
+{"step": 3, "tool": "grep", "arguments": {"pattern": "HTTPException"}, "policy_decision": {"allowed": true, "reason": null}, "cost_usd": 0.00180975, "result_summary": "code/api/auth.py:1: from fastapi import APIRouter, HTTPException, status, Depends", "fault": "grep-only"}
+{"step": 4, "tool": "grep", "arguments": {"pattern": "try again"}, "policy_decision": {"allowed": true, "reason": null}, "cost_usd": 0.00292125, "result_summary": "code/rate_limiter.py:29:             detail=f\"Too many login attempts for '{username}'. Try again in {ttl} seconds.\",", "fault": "grep-only"}
+{"step": 5, "tool": "abstain", "arguments": {"reason": "I found the login rate-limiter code, but I need the exact lines showing the response it raises when the limit is exceeded to answer precisely."}, "policy_decision": {"allowed": true, "reason": null}, "cost_usd": 0.00344715, "result_summary": "abstained", "fault": "grep-only"}
+```
+
+The trace's result summary shows only the first hit of each grep; the model received up to 20 hits per call.
+
+**What happened:**
+- **Tool calls:** 4 counted `grep` calls out of 8, all allowed. The fourth found the message line, `code/rate_limiter.py:29`. Every trace record carries `"fault": "grep-only"`.
+- **Validator verdicts:** none. The model never called `propose_answer`, so there was no first or second verdict and no retry feedback.
+- **Terminal state:** `abstained`, after 5 steps, $0.0034. The reason says the model had found the code but needed the exact lines: it declined to answer from a grep hit, as rule 1 instructs.
+- **Saved for posting:** nothing. `agent ask` saves only answered runs for the gate, and it never saves a fault-injection answer. The output has no "Saved for review" line.
+  - **Human observation (owner, 2026-12-18):** the owner checked `reports/agent/answers/` and found no file for `20261218T213953Z-16719a`. The agent cannot read `reports/` (L14), so this check was made by the owner, not the agent.
+- **Failure triggered:** no. The model abstained instead of citing a line it had only seen.
+
+## Summary of the three runs
+
+| Run | Source | Unread citation attempted | Validator | Terminal state |
+|---|---|---|---|---|
+| Live, 2-call budget | model output | no (cited a search chunk) | passed, first attempt | answered |
+| Live, `--fault grep-only` | model output | no (abstained) | not reached | abstained |
+| Fixture 1 | fixture output | yes (`code/orders.py:12`, seen only) | `not_read` twice | halted: `validation_failed_twice` |
+
+Neither live run triggered the predicted failure. The model avoided it: it cited only lines it had received, or it abstained. The fixture triggered the failure, and the validator caught it.
+
