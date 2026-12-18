@@ -124,7 +124,9 @@ If validation fails, the model gets one retry with feedback. A second failure ha
 Every step is appended to `trace.jsonl` with these fields: step, tool, arguments, policy decision, cost so far, and result summary.
 
 - **Evaluation traces** go under `reports/` (gitignored, Read-denied to the agent, L14), because they contain golden question text.
-- **Dev-set traces** (decision 7) go to a separate, gitignored folder that the agent can read, for debugging the loop without golden data.
+- **`agent ask` traces** are routed by where the question comes from:
+  - `agent ask --dev <n>` (the nth non-blank line of `dev/dev_queries.txt`, decision 7) and `agent ask --incident <SCN-xx>` (built from the stripped corpus copy) write to `dev/traces/`. That folder is gitignored and the agent can read it, so the loop can be debugged without golden data.
+  - A free-text `agent ask --question` writes to `reports/agent/traces/`, which the agent cannot read. Whatever is typed, golden text can never reach a folder the agent can read.
 
 ## 11. Human gate (`gate.py`)
 
