@@ -79,6 +79,7 @@ def test_retriever_loads_with_no_network(corpus, monkeypatch):
     monkeypatch.setattr(socket.socket, "connect", refuse)
     monkeypatch.delenv("HF_HUB_OFFLINE", raising=False)
     monkeypatch.delenv("TRANSFORMERS_OFFLINE", raising=False)
+    (corpus / "notes" / "unmapped.txt").unlink()  # the real loader maps every path; this fixture is for the validator
     retriever = tools.load_retriever(corpus)
     assert os.environ["HF_HUB_OFFLINE"] == "1"
     assert os.environ["TRANSFORMERS_OFFLINE"] == "1"

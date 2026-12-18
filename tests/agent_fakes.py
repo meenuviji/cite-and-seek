@@ -64,9 +64,10 @@ def build_project(root: Path, *, links: bool = False) -> Path:
 
 
 def chunk(path: str, start: int, end: int, source: str) -> Chunk:
+    """A chunk as corpus.chunk_text builds it: every line keeps its newline."""
     lines = FIXTURE_FILES[path][start - 1:end]
     return Chunk(corpus_path=path, source_path=source, start_line=start, end_line=end,
-                 text="\n".join(lines))
+                 text="".join(line + "\n" for line in lines))
 
 
 class FakeRetriever:

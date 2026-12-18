@@ -2,7 +2,7 @@
 
 import hashlib
 
-from agent_fakes import chunk
+from agent_fakes import FIXTURE_FILES, chunk
 from cite_and_seek.agent.ledger import Ledger
 
 
@@ -17,10 +17,13 @@ def test_read_file_result_is_recorded_as_read_with_its_content_hash():
 
 
 def test_semantic_search_chunk_is_recorded_as_read_with_its_content_hash():
+    """Hashed by its lines (contract section 6), so it matches a read_file of the same range."""
     c = chunk("code/orders.py", 1, 10, "app/orders.py")
     entry = Ledger().record_chunk(c)
     assert (entry.corpus_path, entry.start, entry.end, entry.kind) == ("code/orders.py", 1, 10, "read")
-    assert entry.sha256 == sha(c.text)
+    lines = "\n".join(FIXTURE_FILES["code/orders.py"][0:10])
+    assert entry.sha256 == sha(lines)
+    assert entry.sha256 == Ledger().record_read("code/orders.py", 1, 10, lines).sha256
 
 
 def test_grep_hit_is_recorded_as_seen_not_read():
