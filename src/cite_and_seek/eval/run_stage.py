@@ -177,6 +177,11 @@ def regenerate_errors(run_id: str) -> None:
     if not result_path.is_file():
         sys.exit(f"refusing to regenerate: no results/{run_id}.json")
     payload = json.loads(result_path.read_text(encoding="utf-8"))
+    if payload.get("stage") == "agent":
+        # Imported here: agent_run imports this module.
+        from cite_and_seek.eval.agent_run import regenerate_api_errors
+
+        return regenerate_api_errors(run_id)
     errored = payload["errors"]["ids"]
     if not errored:
         sys.exit(f"refusing to regenerate: {run_id} has no generation errors")

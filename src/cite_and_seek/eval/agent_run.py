@@ -3,7 +3,8 @@
 Each question goes through `run_question(..., evaluation=True)` with a fresh ledger, policy, and budget
 (agent contract). Answers are written to reports/runs/<run_id>/answers.jsonl in the shape the existing
 judge and calibration read (`id`, `error`, `abstained`, `text`), and each question's trace to
-reports/runs/<run_id>/traces/<id>/trace.jsonl (contract section 10, L14). results/ gets aggregates,
+reports/runs/<run_id>/traces/<id>/trace.jsonl (contract section 10, L14). `eval run
+--regenerate-errors <run_id>` on an agent run regenerates its api_error questions alone. results/ gets aggregates,
 question IDs, and per-question numbers only (L7, L15).
 
 Terminal states map onto that shape as the owner decided (decision 26, plan question A):
@@ -22,6 +23,7 @@ import json
 import statistics
 import sys
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 
 from cite_and_seek.agent import tools
@@ -33,9 +35,12 @@ from cite_and_seek.agent.validator import Citation
 from cite_and_seek.cli import DEFAULT_K
 from cite_and_seek.eval import CORPUS_ROOT
 from cite_and_seek.eval.answer_checks import CITATION
+from cite_and_seek.eval.calibrate import labels_path
+from cite_and_seek.eval.decision24 import flatten
 from cite_and_seek.eval.golden import load_golden
-from cite_and_seek.eval.run_stage import fmt, require_env_key
-from cite_and_seek.eval.runinfo import (REPORTS_DIR, new_run_id, require_clean_tree, run_config,
+from cite_and_seek.eval.owner_grade import grades_dir, judge_exists
+from cite_and_seek.eval.run_stage import REGENERATION_ALLOWED_DIFFERENCES, fmt, require_env_key
+from cite_and_seek.eval.runinfo import (REPORTS_DIR, RESULTS_DIR, new_run_id, require_clean_tree, run_config,
                                         sha256_text, write_results)
 from cite_and_seek.eval.stats import proportion
 from cite_and_seek.generation import (DEFAULT_PROMPT, PRICE_PER_MTOK, PROMPTS, GeneratorSetupError,
@@ -141,8 +146,8 @@ def answer_row(q, result: RunResult, latency_s: float, trace: str) -> dict:
     }
 
 
-def run_one(q, model, retriever, detail_dir: Path) -> dict:
-    trace_rel = f"traces/{q.id}"
+def run_one(q, model, retriever, detail_dir: Path, trace_rel: str | None = None) -> dict:
+    trace_rel = trace_rel or f"traces/{q.id}"
     start = time.perf_counter()
     result = run_question(q.question, model=model, corpus_root=CORPUS_ROOT, retriever=retriever,
                           trace_dir=detail_dir / trace_rel, final_turn_form=FINAL_TURN_FORM, evaluation=True)
@@ -190,6 +195,79 @@ def run_agent(final: bool) -> None:
     path = write_results(run_id, payload)
     print_summary(payload)
     print(f"wrote {path}; answers and traces in reports/runs/{run_id}/")
+
+
+def config_differences(recorded: dict, current: dict) -> list[str]:
+    old, new = flatten(recorded), flatten(current)
+    return sorted(k for k in old.keys() | new.keys() if old.get(k) != new.get(k)
+                  and not any(k == a or (a.endswith(".") and k.startswith(a))
+                              for a in REGENERATION_ALLOWED_DIFFERENCES))
+
+
+def regenerate_api_errors(run_id: str) -> None:
+    """Regenerate only an agent run's api_error question IDs, with identical configuration (decision 26,
+    as decision 24's amendment allows). Every other halt is an agent outcome and is never regenerated."""
+    commit = require_clean_tree()
+    result_path = RESULTS_DIR / f"{run_id}.json"
+    if not result_path.is_file():
+        sys.exit(f"refusing to regenerate: no results/{run_id}.json")
+    payload = json.loads(result_path.read_text(encoding="utf-8"))
+    if payload.get("stage") != STAGE:
+        sys.exit(f"refusing to regenerate: {run_id} is not an agent run")
+    errored = payload["errors"]["ids"]  # api_error only
+    if not errored:
+        sys.exit(f"refusing to regenerate: {run_id} has no api_error questions")
+    if grades_dir(run_id).exists() or labels_path(run_id).exists():
+        sys.exit(f"refusing to regenerate: owner grading has started on {run_id}")
+    if judge_exists(run_id):
+        sys.exit(f"refusing to regenerate: a judge run on {run_id} already exists")
+    price = PRICE_PER_MTOK["openai"]
+    current = run_config(generation=agent_generation_config(), price_per_mtok_usd=price, **agent_run_extra())
+    diffs = config_differences(payload["config"], current)
+    if diffs:
+        sys.exit(f"refusing to regenerate: configuration differs from {run_id} in {diffs}")
+    try:
+        check_run_limit(len(errored))
+    except RunCostLimitError as error:
+        sys.exit(f"refusing to regenerate: {error}")
+
+    answers_path = REPORTS_DIR / run_id / "answers.jsonl"
+    lines = answers_path.read_text(encoding="utf-8").splitlines()
+    rows = [json.loads(line) for line in lines]
+    golden = {q.id: q for q in load_golden(final=payload["split"] == "held_out")}
+    require_env_key("OPENAI_API_KEY")
+    try:
+        model = make_model()
+    except GeneratorSetupError as error:
+        sys.exit(str(error))
+    retriever = make_retriever(CORPUS_ROOT)
+    history = payload.get("regenerations", [])
+    attempt = len(history) + 1
+    regenerated = {}
+    for qid in [r["id"] for r in rows if r["id"] in errored]:
+        # A fresh trace beside the original, which is kept.
+        regenerated[qid] = run_one(golden[qid], model, retriever, answers_path.parent,
+                                   trace_rel=f"traces/{qid}/regen-{attempt}")
+        print(f"  {qid}: {regenerated[qid]['state']}"
+              + (f" ({regenerated[qid]['halt_reason']})" if regenerated[qid]["halt_reason"] else ""), flush=True)
+    side_file = answers_path.parent / f"regenerated_from_{attempt}.jsonl"
+    side_file.write_text("".join(line + "\n" for line, row in zip(lines, rows) if row["id"] in errored),
+                         encoding="utf-8")
+    # Untouched rows keep their original bytes; only the api_error rows are replaced.
+    answers_path.write_text("".join(
+        (json.dumps(regenerated[row["id"]]) if row["id"] in regenerated else line) + "\n"
+        for line, row in zip(lines, rows)), encoding="utf-8")
+    rows = [regenerated.get(row["id"], row) for row in rows]
+    summary = summarize(rows)
+    payload.update(summary)
+    payload["config"]["generation"]["response_models"] = sorted({m for r in rows for m in r["response_models"]})
+    payload["regenerations"] = [*history, {
+        "utc": datetime.now(UTC).isoformat(timespec="seconds"), "git_commit": commit,
+        "ids": sorted(errored), "still_errored": summary["errors"]["ids"],
+        "preflight": preflight_record(len(errored)), "original_rows": side_file.name}]
+    path = write_results(run_id, payload)
+    print_summary(payload)
+    print(f"regenerated {sorted(errored)} in {run_id}; still api_error: {summary['errors']['ids']}; wrote {path}")
 
 
 def _latency(values: list[float]) -> dict:
