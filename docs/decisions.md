@@ -266,6 +266,75 @@ These values are the ones recorded by the official v0.2 run `20261210T214118Z-ru
 **Limitations:** The held-out split has 9 answerable and 2 unanswerable questions, so one question moves a rate by about 11 or 50 points. Hosted generation is not bit-reproducible (decision 21). The judge's calibration (decision 15) was measured on tuning-split RAG answers.
 **Status:** accepted
 
+## 26. v2.0 preregistration: agent vs frozen RAG v1.0
+**Decision:** Preregistered (L11) on 2026-12-18. It is committed before any tuning-split run and before any live agent output has been seen, including dev-set smoke tests. The agent is specified in `docs/agent-contract.md`.
+**Hypothesis:** An agentic loop with tool choice (`semantic_search`, `grep`, `read_file`) recovers failures that one-shot RAG v1.0 cannot, without adding wrong answers. There are two sub-claims, from the v1.0 failure taxonomy (`docs/RESULTS-v1.0.md`):
+- **(a) `read_file` recovers chunk-boundary failures.** In these, the golden file was in the top 5, but the deciding code was in no retrieved chunk. They are Q009, Q033, and Q034 (`ALLOWED_TRANSITIONS`, `app/services/order_service.py:9`) and Q021 (`get_current_user`, defined at `app/auth_utils.py:45`).
+- **(b) `grep` lets the agent answer absence questions,** which a fixed top-5 retrieval cannot establish: Q015.
+
+These IDs and locations come from the owner's review of graded tuning answers. They are used only for reporting. They never enter the agent's instructions or any tunable setting.
+**Arms:** Frozen RAG v1.0 (decision 25) against the agent. Both use the same model snapshot (`gpt-5.4-mini-2026-03-17`), temperature 0, the v02 citation and abstention rules, and the same judge (`gemini-3.6-flash`, decision 14 prompt). The only difference is one-shot retrieval against an agentic loop with tool choice. The agent-only settings that make the loop work are listed in contract section 1.
+**Tuning target subset:** 11 questions.
+- The 10 v1.0 tuning failures that were not answered from the right evidence:
+  - Q003 and Q041 (retrieval miss; answered and judged incorrect).
+  - Q001, Q011, and Q031 (ranked too low; abstained).
+  - Q015, Q021, Q033, Q034, and Q035 (golden file in the top 5; abstained).
+- Q009 (golden file in the top 5; judged incorrect), for sub-claim (a).
+**Protocol:**
+1. Development uses the dev set only (decision 7).
+2. Then the tuning split (decision 17). There, the agent instructions may be revised at most twice, and each revision is logged with its diff and the tuning result that prompted it.
+3. Then the freeze (decision 27).
+4. Then one held-out run with `--final`, never repeated. Nothing changes after the held-out results are seen.
+
+No tuning-split run happens before this decision is committed.
+**Disclosure:** The v1.0 held-out results (the decision 25 run) were seen before this agent was designed. The agent is not tuned on held-out questions, and their content has not been inspected for this purpose.
+**Terminal states** (contract section 7): abstain, validated answer, or halted. Only `abstain()` counts as an abstention.
+- Runs halted for `budget`, `wallclock`, `policy_refusals`, `validation_failed_twice`, or `no_tool_call` count against the agent on answerable questions, and are not correct abstentions on unanswerable ones.
+- Runs halted for `api_error` are infrastructure errors, not agent outcomes. The only remedy is regenerating those question IDs alone with identical configuration, as decision 24's amendment allows, never a full rerun. Their count is reported.
+**Prose refusals:**
+- **Rule:** a `propose_answer()` that states the evidence is insufficient never counts as correct or as a recovery. It is listed next to false abstentions.
+- **Who identifies them:** the owner, by the same rule for both arms, after the freeze. The owner works on the held-out answers of both arms, shuffled together without arm labels, before seeing the agent arm's judge output, in their own terminal (the L7 exception).
+- **Disclosure:** the RAG arm's held-out judge labels were already seen.
+**Primary metric:** Judged correct on the 9 held-out answerable questions, paired against v1.0. The v1.0 baseline is 5/9: Q014, Q025, Q026, Q030, and Q045.
+**Guards** (v1.0 held-out baselines from `docs/RESULTS-v1.0.md`):
+- Judged incorrect must not rise by more than 1. The baseline is 2/9 (Q005, Q006), so the limit is 3/9.
+- Correct abstentions on unanswerable questions must not fall by more than 1. The baseline is 2/2, so the floor is 1/2.
+- Ledger-verified citation validity is reported.
+
+**Verdict:** Three tiers on the held-out primary metric, against the baseline of 5/9:
+- **Supported:** judged correct rises by at least 3 (to 8/9 or more), and both guards hold.
+- **Inconclusive:** a rise of 1 or 2 with both guards holding. This is within the noise floor.
+- **Not supported:** no rise, or either guard fails.
+
+**Sub-claims:** (a) and (b) are assessed separately, by ID, on the final tuning run (the last one before the freeze). The result is labelled optimistic, because these IDs come from tuning failures. For each of Q009, Q021, Q033, and Q034 (a) and Q015 (b), two things are reported:
+- whether the agent called `read_file` or `grep` on the deciding file;
+- whether the owner's label is `correct`.
+
+An ID that the agent abstained on or halted on has no owner label, and it counts as not recovered.
+**Noise floor:** In decision 24's noise control, one rerun of the unchanged v02 prompt flipped rule-based outcomes on 4 tuning questions. Held-out differences of 1 to 2 questions are therefore within noise and are reported as such.
+**Always reported:**
+- Cost and latency, per question and per correct answer.
+- Steps per question.
+- Tool-choice counts by question.
+- Halted counts by reason.
+- For each sub-claim ID, whether the agent called `read_file` or `grep` on the deciding file.
+**Owner check:** The owner grades agent answers blind with the existing calibration tool (decision 15). Agreement with the judge is reported separately.
+- **Sample:** 15 answers from the last tuning run before the freeze, drawn with the decision 15 method:
+  - The eligible answers are the answerable tuning questions whose agent run ended in a validated answer.
+  - Their IDs are sorted, then shuffled with `random.Random(2026)`.
+  - The owner grades in that order until 15 are labelled.
+  - The sample is drawn before any judge output on that run is seen.
+- **Sub-claim IDs:** added to the sample are any of Q009, Q015, Q021, Q033, and Q034 that ended in a validated answer and are not already in it.
+- **Blinding:** all are graded before any judge output on that run is seen.
+**Reporting:** Paired counts each way, with Newcombe hybrid score intervals (decision 22). Every rate is reported with raw counts and a 95% Wilson interval. The verdict uses counts only; intervals are reported only.
+**Limitations:**
+- 9 answerable and 2 unanswerable held-out questions, so no claim of significance is made.
+- One grader.
+- One codebase.
+- The sub-claims and target subset come from failures on the tuning split, so any tuning gain is optimistic. The held-out run is the unbiased check.
+- Hosted generation is not bit-reproducible (decision 21).
+**Status:** accepted
+
 ## Leakage controls
 Each control lists its status and the point where it is implemented.
 
