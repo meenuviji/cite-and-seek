@@ -181,6 +181,10 @@ def main() -> None:
     owner_grade.add_argument("--run", dest="variant_run", required=True, help="variant run_id")
     owner_grade.add_argument("--baseline", dest="baseline_run", required=True,
                              help="baseline run_id (the official v0.2 run)")
+    agent_grade = eval_commands.add_parser(
+        "agent-grade", help="decision 26 owner check on an agent tuning run, blind to the judge "
+                            "(prints golden content)")
+    agent_grade.add_argument("--run", dest="agent_run", required=True, help="agent tuning run_id")
     d24 = eval_commands.add_parser("decision24", help="apply decision 24's keep rule (counts and IDs only)")
     for flag, help_text in (("--baseline", "official v0.2 run_id"), ("--baseline-judge", "its judge run_id"),
                             ("--variant", "v03-relaxed run_id"), ("--variant-judge", "its judge run_id"),
@@ -269,6 +273,10 @@ def run_eval(args: argparse.Namespace) -> None:
         from cite_and_seek.eval.owner_grade import run_owner_grade
 
         run_owner_grade(args.variant_run, args.baseline_run)
+    elif args.eval_command == "agent-grade":
+        from cite_and_seek.eval.agent_grade import run_agent_grade
+
+        run_agent_grade(args.agent_run)
     elif args.eval_command == "decision24":
         from cite_and_seek.eval.decision24 import run_decision24
 
