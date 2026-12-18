@@ -123,7 +123,8 @@ class ScriptedModel:
     """Returns scripted turns in order: a ToolCall, None (plain text), or an Exception to raise."""
 
     def __init__(self, script: list, *, input_tokens: int = 1000, output_tokens: int = 50,
-                 clock: FakeClock | None = None, seconds_per_call: float = 0.0) -> None:
+                 clock: FakeClock | None = None, seconds_per_call: float = 0.0,
+                 model: str | None = None) -> None:
         self.script = list(script)
         self.requests: list[AgentRequest] = []
         self.timeouts: list[float] = []
@@ -131,6 +132,7 @@ class ScriptedModel:
         self.output_tokens = output_tokens
         self.clock = clock
         self.seconds_per_call = seconds_per_call
+        self.model = model  # the model ID each response reports
 
     def count_input_tokens(self, request: AgentRequest, *, timeout_s: float) -> int:
         return self.input_tokens
@@ -145,4 +147,4 @@ class ScriptedModel:
         if isinstance(item, Exception):
             raise item
         return ModelTurn(tool_call=item, input_tokens=self.input_tokens,
-                         output_tokens=self.output_tokens)
+                         output_tokens=self.output_tokens, model=self.model)

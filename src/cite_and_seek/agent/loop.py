@@ -5,7 +5,7 @@ import hashlib
 import json
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
 
@@ -82,6 +82,8 @@ class ModelTurn:
     input_tokens: int
     output_tokens: int
     cached_input_tokens: int = 0
+    reasoning_tokens: int = 0
+    model: str | None = None  # the model ID the response reported (decision 21)
 
 
 @dataclass(frozen=True)
@@ -170,8 +172,11 @@ class OpenAIAgentModel:
                 arguments = {"_unparsed": call.arguments}  # the policy refuses it, traced
             tool_call = ToolCall(call.name, arguments if isinstance(arguments, dict) else {"_unparsed": arguments},
                                  call.call_id)
+        details = usage.output_tokens_details
         return ModelTurn(tool_call=tool_call, input_tokens=usage.input_tokens, output_tokens=usage.output_tokens,
-                         cached_input_tokens=usage.input_tokens_details.cached_tokens or 0)
+                         cached_input_tokens=usage.input_tokens_details.cached_tokens or 0,
+                         reasoning_tokens=(details.reasoning_tokens or 0) if details else 0,
+                         model=response.model)
 
 
 @dataclass(frozen=True)
@@ -185,6 +190,17 @@ class RunResult:
     steps: int
     cost_usd: float
     ledger: Ledger
+    # For evaluation records (decision 26); none of these changes how a run proceeds.
+    response_models: tuple[str, ...] = ()  # sorted model IDs the responses reported
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cached_input_tokens: int = 0
+    reasoning_tokens: int = 0
+    tool_calls: dict[str, int] = field(default_factory=dict)  # every call the model made, by name, refused included
+    refusals: int = 0  # policy refusals
+    files_read: tuple[str, ...] = ()  # corpus paths returned by read_file
+    files_grep_hit: tuple[str, ...] = ()  # corpus paths in the grep hits returned
+    files_search_hit: tuple[str, ...] = ()  # corpus paths of the chunks semantic_search returned
 
 
 def effective_tool_names(request: AgentRequest) -> frozenset[str]:
@@ -261,6 +277,13 @@ class _Run:
         self.budget = Budget(clock=clock)
         self.cost = 0.0
         self.steps = 0
+        self.tokens = {"input": 0, "output": 0, "cached_input": 0, "reasoning": 0}
+        self.models: set[str] = set()
+        self.tool_calls: dict[str, int] = {}
+        self.refusals = 0
+        self.files_read: set[str] = set()
+        self.files_grep_hit: set[str] = set()
+        self.files_search_hit: set[str] = set()
         self.validation_failures = 0
         self.input: list = [{"role": "user", "content": f"<question>\n{question}\n</question>"}]
         trace_dir = Path(trace_dir)
@@ -302,6 +325,11 @@ class _Run:
         turn = self.with_retries(lambda t: self.model.respond(request, timeout_s=t))
         self.cost += cost_usd(turn.input_tokens, turn.output_tokens, turn.cached_input_tokens,
                               PRICE_PER_MTOK["openai"])
+        for key, value in (("input", turn.input_tokens), ("output", turn.output_tokens),
+                           ("cached_input", turn.cached_input_tokens), ("reasoning", turn.reasoning_tokens)):
+            self.tokens[key] += value
+        if turn.model:
+            self.models.add(turn.model)
         return turn
 
     def reply(self, call: ToolCall, output: str) -> None:
@@ -312,7 +340,13 @@ class _Run:
     def result(self, state, *, halt_reason=None, answer=None, citations=(), source_citations=(),
                abstain_reason=None) -> RunResult:
         return RunResult(state, halt_reason, answer, tuple(citations), tuple(source_citations), abstain_reason,
-                         self.steps, self.cost, self.ledger)
+                         self.steps, self.cost, self.ledger, response_models=tuple(sorted(self.models)),
+                         input_tokens=self.tokens["input"], output_tokens=self.tokens["output"],
+                         cached_input_tokens=self.tokens["cached_input"],
+                         reasoning_tokens=self.tokens["reasoning"], tool_calls=dict(self.tool_calls),
+                         refusals=self.refusals, files_read=tuple(sorted(self.files_read)),
+                         files_grep_hit=tuple(sorted(self.files_grep_hit)),
+                         files_search_hit=tuple(sorted(self.files_search_hit)))
 
     def run_tool(self, call: ToolCall) -> tuple[str, str]:
         """(output for the model, summary for the trace)."""
@@ -324,17 +358,20 @@ class _Run:
                     if h.chunk.corpus_path not in self.excluded_paths]
             for hit in hits:
                 self.ledger.record_chunk(hit.chunk)
+                self.files_search_hit.add(hit.chunk.corpus_path)
             return _render_chunks(hits), _chunks_summary(hits)
         if call.name == "grep":
             result = tools.grep(self.corpus_root, args["pattern"], excluded_paths=self.excluded_paths,
                                 deadline=deadline, clock=self.clock)
             for hit in result.hits:
                 self.ledger.record_seen(hit.path, hit.line, hit.text)
+                self.files_grep_hit.add(hit.path)
             output = _render_grep(result)
             return output, output.splitlines()[0][:200]
         file_lines = tools.read_file(self.corpus_root, args["path"], args["start"], args["end"],
                                      deadline=deadline, clock=self.clock)
         self.ledger.record_read(file_lines.path, file_lines.start, file_lines.end, "\n".join(file_lines.lines))
+        self.files_read.add(file_lines.path)
         output = _render_lines(file_lines)
         return output, output.splitlines()[0][:200]
 
@@ -350,6 +387,7 @@ class _Run:
                 self.trace(None, None, {"allowed": None, "reason": None}, "halted: no_tool_call")
                 return self.result("halted", halt_reason="no_tool_call")
             self.steps += 1
+            self.tool_calls[call.name] = self.tool_calls.get(call.name, 0) + 1
 
             try:
                 self.budget.before_tool_call(call.name)
@@ -362,6 +400,7 @@ class _Run:
             self.budget.record_tool_call(call.name, refused=not decision.allowed)
             policy_record = {"allowed": decision.allowed, "reason": decision.reason}
             if not decision.allowed:
+                self.refusals += 1
                 if self.policy.should_halt():
                     self.trace(call.name, call.arguments, policy_record,
                                f"refused: {decision.reason}; halted: policy_refusals")
