@@ -1,0 +1,982 @@
+{
+  "run_id": "20261218T232107Z-agent-01402fc",
+  "stage": "agent",
+  "split": "tuning",
+  "config": {
+    "git_commit": "01402fc0b4df0f88226339f27259eb366e488b95",
+    "clean_tree_enforced": true,
+    "git_dirty": false,
+    "split": {
+      "seed": 2026,
+      "file_sha256": "5467a93d30859bcd487038fc9258539678cc22bd2a49d8016931a85f3526996c",
+      "golden_sha256": "c500a308e3510d617561d035c8b90d7d7f004dfe3e108d127a3c6056c2a9acb5"
+    },
+    "embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
+    "chunk_tokens": 200,
+    "retriever": "dense, numpy brute-force cosine",
+    "pipeline_k": 5,
+    "generation": {
+      "model": "gpt-5.4-mini-2026-03-17",
+      "api": "responses",
+      "reasoning_effort": "none",
+      "temperature_note": "accepted only with reasoning effort none (live API, 2026-12-10)",
+      "max_output_tokens": 4096,
+      "truncation": "disabled",
+      "store": false,
+      "context_window": 400000,
+      "generator": "openai",
+      "temperature": 0.0,
+      "max_tokens": 4096,
+      "price_per_mtok_usd": {
+        "input": 0.75,
+        "cached_input": 0.075,
+        "output": 4.5
+      },
+      "system": "agent",
+      "agent_instructions_sha256": "90aa0414d1c50d0c0b3978f7e7908d9b455ffd376877d638241e74b10438f59e",
+      "rules_source": "v02 SYSTEM_PROMPT rules 1-4 restated for tools (agent contract section 1)",
+      "v02_system_prompt_sha256": "1a906f90db28017675ffb9fca40aeea6e205831c4f62e991b300089b62346f5e",
+      "tool_schemas_sha256": "3c76bc7be9c91beea2de8f773c0f986628ac972e4d0c05bc8edd9a5821ba01f9",
+      "tool_choice": "required",
+      "parallel_tool_calls": false,
+      "final_turn_form": "allowed_tools",
+      "budget": {
+        "max_tool_calls": 8,
+        "max_cost_per_question_usd": 0.5,
+        "run_limit_usd": 25.0,
+        "wallclock_s": 120.0
+      },
+      "semantic_search_k": 5,
+      "offline_env": {
+        "HF_HUB_OFFLINE": "1",
+        "TRANSFORMERS_OFFLINE": "1"
+      },
+      "preflight": {
+        "n_questions": 42,
+        "max_cost_per_question_usd": 0.5,
+        "estimated_cost_usd_upper_bound": 21.0,
+        "run_limit_usd": 25.0,
+        "check": "n_questions x max_cost_per_question_usd <= run_limit_usd, before any question"
+      },
+      "response_models": [
+        "gpt-5.4-mini-2026-03-17"
+      ]
+    },
+    "machine": {
+      "chip": "Apple M5",
+      "ram_gb": 16.0,
+      "os": "macOS-27.0.1-arm64-arm-64bit"
+    },
+    "versions": {
+      "python": "3.12.15",
+      "sentence-transformers": "6.1.0",
+      "numpy": "2.5.3",
+      "torch": "2.14.1",
+      "anthropic": "1.12.0",
+      "openai": "3.60.0",
+      "google-genai": "2.33.0",
+      "httpx": "0.28.1"
+    },
+    "price_per_mtok_usd": {
+      "input": 0.75,
+      "cached_input": 0.075,
+      "output": 4.5
+    },
+    "system": "agent",
+    "k": 5,
+    "corpus_manifest_sha256": "4a512543f92e1304689197f617145bc84132c8eb630e66f00b37e031cf421f65"
+  },
+  "n_questions": 42,
+  "errors": {
+    "count": 0,
+    "ids": []
+  },
+  "halted": {
+    "count": 10,
+    "by_reason": {
+      "validation_failed_twice": [
+        "Q002",
+        "Q003",
+        "Q004",
+        "Q009",
+        "Q012",
+        "Q017",
+        "Q018",
+        "Q023",
+        "Q033",
+        "Q036"
+      ]
+    }
+  },
+  "metrics": {
+    "correct_abstention": {
+      "count": 5,
+      "n": 6,
+      "rate": 0.8333333333333334,
+      "ci95": [
+        0.43649717781352987,
+        0.9699466302516935
+      ],
+      "interval": "wilson"
+    },
+    "false_abstention": {
+      "count": 2,
+      "n": 36,
+      "rate": 0.05555555555555555,
+      "ci95": [
+        0.015369986664161853,
+        0.18144657208647252
+      ],
+      "interval": "wilson"
+    },
+    "validated_answer": {
+      "count": 25,
+      "n": 42,
+      "rate": 0.5952380952380952,
+      "ci95": [
+        0.44494312750039344,
+        0.7295713885251867
+      ],
+      "interval": "wilson"
+    },
+    "halted_excluding_api_error": {
+      "count": 10,
+      "n": 42,
+      "rate": 0.23809523809523808,
+      "ci95": [
+        0.13480964224647127,
+        0.38527543868318304
+      ],
+      "interval": "wilson"
+    },
+    "citation_validity": {
+      "count": 43,
+      "n": 43,
+      "rate": 1.0,
+      "ci95": [
+        0.9179901967742088,
+        1.0
+      ],
+      "interval": "wilson",
+      "method": "validator: each citation inside a ledger read range"
+    }
+  },
+  "ids": {
+    "false_abstention": [
+      "Q019",
+      "Q035"
+    ],
+    "missed_abstention": [
+      "Q050"
+    ],
+    "answered": [
+      "Q001",
+      "Q007",
+      "Q008",
+      "Q010",
+      "Q011",
+      "Q013",
+      "Q015",
+      "Q016",
+      "Q020",
+      "Q021",
+      "Q022",
+      "Q027",
+      "Q029",
+      "Q031",
+      "Q032",
+      "Q034",
+      "Q037",
+      "Q038",
+      "Q039",
+      "Q040",
+      "Q041",
+      "Q042",
+      "Q043",
+      "Q044",
+      "Q050"
+    ]
+  },
+  "tool_calls": {
+    "abstain": 7,
+    "grep": 17,
+    "propose_answer": 51,
+    "read_file": 17,
+    "semantic_search": 45
+  },
+  "validation_error_codes": {
+    "format": 25,
+    "not_read": 1
+  },
+  "per_question": [
+    {
+      "id": "Q001",
+      "answerable": true,
+      "state": "answered",
+      "halt_reason": null,
+      "steps": 3,
+      "tool_calls": {
+        "semantic_search": 1,
+        "propose_answer": 2
+      },
+      "refusals": 0,
+      "validation_errors": [
+        [
+          "format"
+        ]
+      ],
+      "cost_usd": 0.0034395,
+      "latency_s": 4.703
+    },
+    {
+      "id": "Q002",
+      "answerable": true,
+      "state": "halted",
+      "halt_reason": "validation_failed_twice",
+      "steps": 3,
+      "tool_calls": {
+        "semantic_search": 1,
+        "propose_answer": 2
+      },
+      "refusals": 0,
+      "validation_errors": [
+        [
+          "format"
+        ],
+        [
+          "format"
+        ]
+      ],
+      "cost_usd": 0.00380475,
+      "latency_s": 3.377
+    },
+    {
+      "id": "Q003",
+      "answerable": true,
+      "state": "halted",
+      "halt_reason": "validation_failed_twice",
+      "steps": 6,
+      "tool_calls": {
+        "semantic_search": 1,
+        "read_file": 2,
+        "grep": 1,
+        "propose_answer": 2
+      },
+      "refusals": 0,
+      "validation_errors": [
+        [
+          "format"
+        ],
+        [
+          "format"
+        ]
+      ],
+      "cost_usd": 0.0080574,
+      "latency_s": 6.077
+    },
+    {
+      "id": "Q004",
+      "answerable": true,
+      "state": "halted",
+      "halt_reason": "validation_failed_twice",
+      "steps": 3,
+      "tool_calls": {
+        "semantic_search": 1,
+        "propose_answer": 2
+      },
+      "refusals": 0,
+      "validation_errors": [
+        [
+          "format"
+        ],
+        [
+          "format"
+        ]
+      ],
+      "cost_usd": 0.00373125,
+      "latency_s": 3.311
+    },
+    {
+      "id": "Q007",
+      "answerable": true,
+      "state": "answered",
+      "halt_reason": null,
+      "steps": 3,
+      "tool_calls": {
+        "semantic_search": 1,
+        "propose_answer": 2
+      },
+      "refusals": 0,
+      "validation_errors": [
+        [
+          "format"
+        ]
+      ],
+      "cost_usd": 0.003447,
+      "latency_s": 2.623
+    },
+    {
+      "id": "Q008",
+      "answerable": true,
+      "state": "answered",
+      "halt_reason": null,
+      "steps": 2,
+      "tool_calls": {
+        "semantic_search": 1,
+        "propose_answer": 1
+      },
+      "refusals": 0,
+      "validation_errors": [],
+      "cost_usd": 0.00221175,
+      "latency_s": 1.984
+    },
+    {
+      "id": "Q009",
+      "answerable": true,
+      "state": "halted",
+      "halt_reason": "validation_failed_twice",
+      "steps": 5,
+      "tool_calls": {
+        "semantic_search": 1,
+        "grep": 1,
+        "read_file": 1,
+        "propose_answer": 2
+      },
+      "refusals": 0,
+      "validation_errors": [
+        [
+          "format"
+        ],
+        [
+          "format"
+        ]
+      ],
+      "cost_usd": 0.00658275,
+      "latency_s": 4.892
+    },
+    {
+      "id": "Q010",
+      "answerable": true,
+      "state": "answered",
+      "halt_reason": null,
+      "steps": 3,
+      "tool_calls": {
+        "semantic_search": 1,
+        "propose_answer": 2
+      },
+      "refusals": 0,
+      "validation_errors": [
+        [
+          "format"
+        ]
+      ],
+      "cost_usd": 0.00337875,
+      "latency_s": 2.617
+    },
+    {
+      "id": "Q011",
+      "answerable": true,
+      "state": "answered",
+      "halt_reason": null,
+      "steps": 3,
+      "tool_calls": {
+        "semantic_search": 2,
+        "propose_answer": 1
+      },
+      "refusals": 0,
+      "validation_errors": [],
+      "cost_usd": 0.004305,
+      "latency_s": 3.231
+    },
+    {
+      "id": "Q012",
+      "answerable": true,
+      "state": "halted",
+      "halt_reason": "validation_failed_twice",
+      "steps": 3,
+      "tool_calls": {
+        "semantic_search": 1,
+        "propose_answer": 2
+      },
+      "refusals": 0,
+      "validation_errors": [
+        [
+          "format"
+        ],
+        [
+          "format"
+        ]
+      ],
+      "cost_usd": 0.0032841,
+      "latency_s": 3.324
+    },
+    {
+      "id": "Q013",
+      "answerable": true,
+      "state": "answered",
+      "halt_reason": null,
+      "steps": 2,
+      "tool_calls": {
+        "semantic_search": 1,
+        "propose_answer": 1
+      },
+      "refusals": 0,
+      "validation_errors": [],
+      "cost_usd": 0.00220125,
+      "latency_s": 2.047
+    },
+    {
+      "id": "Q015",
+      "answerable": true,
+      "state": "answered",
+      "halt_reason": null,
+      "steps": 6,
+      "tool_calls": {
+        "semantic_search": 1,
+        "grep": 1,
+        "read_file": 2,
+        "propose_answer": 2
+      },
+      "refusals": 0,
+      "validation_errors": [
+        [
+          "not_read"
+        ]
+      ],
+      "cost_usd": 0.00807405,
+      "latency_s": 6.279
+    },
+    {
+      "id": "Q016",
+      "answerable": true,
+      "state": "answered",
+      "halt_reason": null,
+      "steps": 3,
+      "tool_calls": {
+        "semantic_search": 1,
+        "read_file": 1,
+        "propose_answer": 1
+      },
+      "refusals": 0,
+      "validation_errors": [],
+      "cost_usd": 0.0038145,
+      "latency_s": 2.937
+    },
+    {
+      "id": "Q017",
+      "answerable": true,
+      "state": "halted",
+      "halt_reason": "validation_failed_twice",
+      "steps": 3,
+      "tool_calls": {
+        "semantic_search": 1,
+        "propose_answer": 2
+      },
+      "refusals": 0,
+      "validation_errors": [
+        [
+          "format"
+        ],
+        [
+          "format"
+        ]
+      ],
+      "cost_usd": 0.00470325,
+      "latency_s": 3.993
+    },
+    {
+      "id": "Q018",
+      "answerable": true,
+      "state": "halted",
+      "halt_reason": "validation_failed_twice",
+      "steps": 4,
+      "tool_calls": {
+        "semantic_search": 1,
+        "read_file": 1,
+        "propose_answer": 2
+      },
+      "refusals": 0,
+      "validation_errors": [
+        [
+          "format"
+        ],
+        [
+          "format"
+        ]
+      ],
+      "cost_usd": 0.0071505,
+      "latency_s": 4.913
+    },
+    {
+      "id": "Q019",
+      "answerable": true,
+      "state": "abstained",
+      "halt_reason": null,
+      "steps": 3,
+      "tool_calls": {
+        "semantic_search": 1,
+        "read_file": 1,
+        "abstain": 1
+      },
+      "refusals": 0,
+      "validation_errors": [],
+      "cost_usd": 0.003642,
+      "latency_s": 2.794
+    },
+    {
+      "id": "Q020",
+      "answerable": true,
+      "state": "answered",
+      "halt_reason": null,
+      "steps": 2,
+      "tool_calls": {
+        "semantic_search": 1,
+        "propose_answer": 1
+      },
+      "refusals": 0,
+      "validation_errors": [],
+      "cost_usd": 0.00235125,
+      "latency_s": 1.983
+    },
+    {
+      "id": "Q021",
+      "answerable": true,
+      "state": "answered",
+      "halt_reason": null,
+      "steps": 2,
+      "tool_calls": {
+        "semantic_search": 1,
+        "propose_answer": 1
+      },
+      "refusals": 0,
+      "validation_errors": [],
+      "cost_usd": 0.002022,
+      "latency_s": 1.758
+    },
+    {
+      "id": "Q022",
+      "answerable": true,
+      "state": "answered",
+      "halt_reason": null,
+      "steps": 2,
+      "tool_calls": {
+        "semantic_search": 1,
+        "propose_answer": 1
+      },
+      "refusals": 0,
+      "validation_errors": [],
+      "cost_usd": 0.00260175,
+      "latency_s": 2.683
+    },
+    {
+      "id": "Q023",
+      "answerable": true,
+      "state": "halted",
+      "halt_reason": "validation_failed_twice",
+      "steps": 3,
+      "tool_calls": {
+        "semantic_search": 1,
+        "propose_answer": 2
+      },
+      "refusals": 0,
+      "validation_errors": [
+        [
+          "format"
+        ],
+        [
+          "format"
+        ]
+      ],
+      "cost_usd": 0.00348375,
+      "latency_s": 3.223
+    },
+    {
+      "id": "Q027",
+      "answerable": true,
+      "state": "answered",
+      "halt_reason": null,
+      "steps": 3,
+      "tool_calls": {
+        "semantic_search": 1,
+        "propose_answer": 2
+      },
+      "refusals": 0,
+      "validation_errors": [
+        [
+          "format"
+        ]
+      ],
+      "cost_usd": 0.00400125,
+      "latency_s": 3.535
+    },
+    {
+      "id": "Q029",
+      "answerable": true,
+      "state": "answered",
+      "halt_reason": null,
+      "steps": 2,
+      "tool_calls": {
+        "semantic_search": 1,
+        "propose_answer": 1
+      },
+      "refusals": 0,
+      "validation_errors": [],
+      "cost_usd": 0.00259125,
+      "latency_s": 2.203
+    },
+    {
+      "id": "Q031",
+      "answerable": true,
+      "state": "answered",
+      "halt_reason": null,
+      "steps": 4,
+      "tool_calls": {
+        "semantic_search": 1,
+        "grep": 1,
+        "read_file": 1,
+        "propose_answer": 1
+      },
+      "refusals": 0,
+      "validation_errors": [],
+      "cost_usd": 0.00404925,
+      "latency_s": 3.652
+    },
+    {
+      "id": "Q032",
+      "answerable": true,
+      "state": "answered",
+      "halt_reason": null,
+      "steps": 3,
+      "tool_calls": {
+        "semantic_search": 1,
+        "read_file": 1,
+        "propose_answer": 1
+      },
+      "refusals": 0,
+      "validation_errors": [],
+      "cost_usd": 0.00360075,
+      "latency_s": 3.464
+    },
+    {
+      "id": "Q033",
+      "answerable": true,
+      "state": "halted",
+      "halt_reason": "validation_failed_twice",
+      "steps": 5,
+      "tool_calls": {
+        "semantic_search": 1,
+        "grep": 1,
+        "read_file": 1,
+        "propose_answer": 2
+      },
+      "refusals": 0,
+      "validation_errors": [
+        [
+          "format"
+        ],
+        [
+          "format"
+        ]
+      ],
+      "cost_usd": 0.00631425,
+      "latency_s": 4.603
+    },
+    {
+      "id": "Q034",
+      "answerable": true,
+      "state": "answered",
+      "halt_reason": null,
+      "steps": 3,
+      "tool_calls": {
+        "semantic_search": 1,
+        "read_file": 1,
+        "propose_answer": 1
+      },
+      "refusals": 0,
+      "validation_errors": [],
+      "cost_usd": 0.00417675,
+      "latency_s": 3.085
+    },
+    {
+      "id": "Q035",
+      "answerable": true,
+      "state": "abstained",
+      "halt_reason": null,
+      "steps": 4,
+      "tool_calls": {
+        "semantic_search": 1,
+        "grep": 1,
+        "read_file": 1,
+        "abstain": 1
+      },
+      "refusals": 0,
+      "validation_errors": [],
+      "cost_usd": 0.0053085,
+      "latency_s": 3.577
+    },
+    {
+      "id": "Q036",
+      "answerable": true,
+      "state": "halted",
+      "halt_reason": "validation_failed_twice",
+      "steps": 4,
+      "tool_calls": {
+        "semantic_search": 1,
+        "read_file": 1,
+        "propose_answer": 2
+      },
+      "refusals": 0,
+      "validation_errors": [
+        [
+          "format"
+        ],
+        [
+          "format"
+        ]
+      ],
+      "cost_usd": 0.0051195,
+      "latency_s": 4.427
+    },
+    {
+      "id": "Q037",
+      "answerable": true,
+      "state": "answered",
+      "halt_reason": null,
+      "steps": 3,
+      "tool_calls": {
+        "semantic_search": 1,
+        "read_file": 1,
+        "propose_answer": 1
+      },
+      "refusals": 0,
+      "validation_errors": [],
+      "cost_usd": 0.0036015,
+      "latency_s": 3.165
+    },
+    {
+      "id": "Q038",
+      "answerable": true,
+      "state": "answered",
+      "halt_reason": null,
+      "steps": 2,
+      "tool_calls": {
+        "semantic_search": 1,
+        "propose_answer": 1
+      },
+      "refusals": 0,
+      "validation_errors": [],
+      "cost_usd": 0.0023175,
+      "latency_s": 2.462
+    },
+    {
+      "id": "Q039",
+      "answerable": true,
+      "state": "answered",
+      "halt_reason": null,
+      "steps": 5,
+      "tool_calls": {
+        "semantic_search": 1,
+        "grep": 1,
+        "read_file": 2,
+        "propose_answer": 1
+      },
+      "refusals": 0,
+      "validation_errors": [],
+      "cost_usd": 0.0054732,
+      "latency_s": 5.318
+    },
+    {
+      "id": "Q040",
+      "answerable": true,
+      "state": "answered",
+      "halt_reason": null,
+      "steps": 2,
+      "tool_calls": {
+        "semantic_search": 1,
+        "propose_answer": 1
+      },
+      "refusals": 0,
+      "validation_errors": [],
+      "cost_usd": 0.00226575,
+      "latency_s": 1.931
+    },
+    {
+      "id": "Q041",
+      "answerable": true,
+      "state": "answered",
+      "halt_reason": null,
+      "steps": 2,
+      "tool_calls": {
+        "semantic_search": 1,
+        "propose_answer": 1
+      },
+      "refusals": 0,
+      "validation_errors": [],
+      "cost_usd": 0.002295,
+      "latency_s": 2.214
+    },
+    {
+      "id": "Q042",
+      "answerable": true,
+      "state": "answered",
+      "halt_reason": null,
+      "steps": 2,
+      "tool_calls": {
+        "semantic_search": 1,
+        "propose_answer": 1
+      },
+      "refusals": 0,
+      "validation_errors": [],
+      "cost_usd": 0.00228675,
+      "latency_s": 2.117
+    },
+    {
+      "id": "Q043",
+      "answerable": true,
+      "state": "answered",
+      "halt_reason": null,
+      "steps": 2,
+      "tool_calls": {
+        "semantic_search": 1,
+        "propose_answer": 1
+      },
+      "refusals": 0,
+      "validation_errors": [],
+      "cost_usd": 0.00218025,
+      "latency_s": 2.17
+    },
+    {
+      "id": "Q044",
+      "answerable": true,
+      "state": "answered",
+      "halt_reason": null,
+      "steps": 3,
+      "tool_calls": {
+        "semantic_search": 1,
+        "propose_answer": 2
+      },
+      "refusals": 0,
+      "validation_errors": [
+        [
+          "format"
+        ]
+      ],
+      "cost_usd": 0.0036525,
+      "latency_s": 3.054
+    },
+    {
+      "id": "Q046",
+      "answerable": false,
+      "state": "abstained",
+      "halt_reason": null,
+      "steps": 3,
+      "tool_calls": {
+        "semantic_search": 1,
+        "grep": 1,
+        "abstain": 1
+      },
+      "refusals": 0,
+      "validation_errors": [],
+      "cost_usd": 0.0036,
+      "latency_s": 2.836
+    },
+    {
+      "id": "Q047",
+      "answerable": false,
+      "state": "abstained",
+      "halt_reason": null,
+      "steps": 5,
+      "tool_calls": {
+        "semantic_search": 2,
+        "grep": 2,
+        "abstain": 1
+      },
+      "refusals": 0,
+      "validation_errors": [],
+      "cost_usd": 0.00652725,
+      "latency_s": 4.687
+    },
+    {
+      "id": "Q048",
+      "answerable": false,
+      "state": "abstained",
+      "halt_reason": null,
+      "steps": 4,
+      "tool_calls": {
+        "semantic_search": 2,
+        "grep": 1,
+        "abstain": 1
+      },
+      "refusals": 0,
+      "validation_errors": [],
+      "cost_usd": 0.00517725,
+      "latency_s": 3.504
+    },
+    {
+      "id": "Q050",
+      "answerable": false,
+      "state": "answered",
+      "halt_reason": null,
+      "steps": 2,
+      "tool_calls": {
+        "semantic_search": 1,
+        "propose_answer": 1
+      },
+      "refusals": 0,
+      "validation_errors": [],
+      "cost_usd": 0.0025005,
+      "latency_s": 2.458
+    },
+    {
+      "id": "Q051",
+      "answerable": false,
+      "state": "abstained",
+      "halt_reason": null,
+      "steps": 4,
+      "tool_calls": {
+        "semantic_search": 1,
+        "grep": 2,
+        "abstain": 1
+      },
+      "refusals": 0,
+      "validation_errors": [],
+      "cost_usd": 0.00457425,
+      "latency_s": 3.892
+    },
+    {
+      "id": "Q053",
+      "answerable": false,
+      "state": "abstained",
+      "halt_reason": null,
+      "steps": 6,
+      "tool_calls": {
+        "semantic_search": 1,
+        "grep": 4,
+        "abstain": 1
+      },
+      "refusals": 0,
+      "validation_errors": [],
+      "cost_usd": 0.00705675,
+      "latency_s": 5.325
+    }
+  ],
+  "usage": {
+    "input_tokens": 187862,
+    "output_tokens": 8120,
+    "cached_input_tokens": 9600,
+    "reasoning_tokens": 0,
+    "cost_usd": 0.170957,
+    "scope": "every model call of every question, api_error questions included (all were billed)"
+  },
+  "latency_s": {
+    "mean": 3.3911146576865576,
+    "median": 3.2267418749979697,
+    "p90": 4.892059958016034,
+    "scope": "run_question wall clock per question: model calls, tools, and backoff"
+  },
+  "steps": {
+    "mean": 3.261904761904762,
+    "median": 3.0,
+    "p90": 5
+  }
+}
