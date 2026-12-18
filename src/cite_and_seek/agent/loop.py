@@ -24,6 +24,9 @@ HALT_REASONS = ("budget", "wallclock", "policy_refusals", "no_tool_call", "api_e
                 "validation_failed_twice")
 MAX_VALIDATION_FAILURES = 2
 FINAL_TURN_FORMS = ("allowed_tools", "restricted_tools")
+# Fault injection for the live controlled failure (contract section 13): the tools offered in that run.
+# Never in an evaluation run.
+FAULTS = {"grep-only": frozenset({"grep", "propose_answer", "abstain"})}
 
 # The v02 rules (generation.SYSTEM_PROMPT, rules 1-4) restated for tools (contract section 1):
 # "chunks" covers semantic_search chunks and read_file lines, and an abstention is a call to
@@ -192,8 +195,9 @@ def effective_tool_names(request: AgentRequest) -> frozenset[str]:
     return frozenset(request.tools)
 
 
-def build_request(input_items: list, *, final: bool, final_turn_form: str) -> AgentRequest:
-    everything = tuple(sorted(ALL_TOOLS))
+def build_request(input_items: list, *, final: bool, final_turn_form: str,
+                  offered: frozenset[str] = ALL_TOOLS) -> AgentRequest:
+    everything = tuple(sorted(offered))
     if not final:
         return AgentRequest(AGENT_INSTRUCTIONS, list(input_items), everything, "required", False)
     terminal = tuple(sorted(TERMINAL_TOOLS))
@@ -239,15 +243,21 @@ class _Halt(Exception):
 
 class _Run:
     def __init__(self, question, model, corpus_root, retriever, trace_dir, excluded_paths, clock, sleep,
-                 final_turn_form):
+                 final_turn_form, fault, evaluation):
         if final_turn_form not in FINAL_TURN_FORMS:
             raise ValueError(f"final_turn_form must be one of {FINAL_TURN_FORMS}")
+        if fault is not None and evaluation:
+            raise ValueError("fault injection is refused in evaluation runs")
+        if fault is not None and fault not in FAULTS:
+            raise ValueError(f"fault must be one of {tuple(FAULTS)}")
+        self.fault = fault
+        self.offered = FAULTS[fault] if fault else ALL_TOOLS
         self.model, self.retriever, self.clock, self.sleep = model, retriever, clock, sleep
         self.corpus_root = Path(corpus_root)
         self.excluded_paths = frozenset(excluded_paths)
         self.final_turn_form = final_turn_form
         self.ledger = Ledger()  # fresh per question: no memory across questions
-        self.policy = Policy(self.corpus_root, excluded_paths=self.excluded_paths)
+        self.policy = Policy(self.corpus_root, excluded_paths=self.excluded_paths, allowed_tools=self.offered)
         self.budget = Budget(clock=clock)
         self.cost = 0.0
         self.steps = 0
@@ -260,7 +270,7 @@ class _Run:
     # Trace
     def trace(self, tool, arguments, decision, summary) -> None:
         record = {"step": self.steps, "tool": tool, "arguments": arguments, "policy_decision": decision,
-                  "cost_usd": round(self.cost, 8), "result_summary": summary}
+                  "cost_usd": round(self.cost, 8), "result_summary": summary, "fault": self.fault}
         with self.trace_path.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(record) + "\n")
 
@@ -283,7 +293,7 @@ class _Run:
 
     def next_turn(self) -> ModelTurn:
         request = build_request(self.input, final=self.budget.is_final_turn(),
-                                final_turn_form=self.final_turn_form)
+                                final_turn_form=self.final_turn_form, offered=self.offered)
         tokens = self.with_retries(lambda t: self.model.count_input_tokens(request, timeout_s=t))
         try:
             self.budget.before_model_call(self.cost, tokens)
@@ -397,10 +407,12 @@ def run_question(question: str, *, model: Model, corpus_root: Path, retriever: R
                  trace_dir: Path, excluded_paths: frozenset[str] = frozenset(),
                  clock: Callable[[], float] = time.monotonic,
                  sleep: Callable[[float], None] = time.sleep,
-                 final_turn_form: str = "allowed_tools") -> RunResult:
+                 final_turn_form: str = "allowed_tools", fault: str | None = None,
+                 evaluation: bool = False) -> RunResult:
     """Run one question with a fresh Ledger, Policy, and Budget; append every step to
     trace_dir/trace.jsonl (keys: step, tool, arguments, policy_decision, cost_usd,
     result_summary). final_turn_form is "allowed_tools" or, if the snapshot rejects that form,
-    "restricted_tools" (contract section 1)."""
+    "restricted_tools" (contract section 1). `fault` (a key of FAULTS) narrows the tools offered for
+    the live controlled failure (contract section 13); an evaluation run (evaluation=True) refuses it."""
     return _Run(question, model, corpus_root, retriever, trace_dir, excluded_paths, clock, sleep,
-                final_turn_form).loop()
+                final_turn_form, fault, evaluation).loop()

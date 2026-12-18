@@ -39,7 +39,13 @@ class Policy:
     the incident's own corpus/incidents/SCN-xx.md, contract section 4).
     """
 
-    def __init__(self, corpus_root: Path, *, excluded_paths: frozenset[str] = frozenset()) -> None:
+    def __init__(self, corpus_root: Path, *, excluded_paths: frozenset[str] = frozenset(),
+                 allowed_tools: frozenset[str] = ALLOWED_TOOLS) -> None:
+        """`allowed_tools` narrows the allowlist for a fault-injection run (contract section 13); it
+        can never widen it."""
+        if not allowed_tools <= ALLOWED_TOOLS:
+            raise ValueError(f"tools outside the allowlist: {sorted(allowed_tools - ALLOWED_TOOLS)}")
+        self.allowed_tools = frozenset(allowed_tools)
         self.corpus_root = Path(corpus_root).resolve()
         self.excluded_paths = frozenset(excluded_paths)
         self._refusals = 0
@@ -63,6 +69,8 @@ class Policy:
     def _refusal_reason(self, tool: str, arguments: dict) -> str | None:
         if tool not in ALLOWED_TOOLS:
             return f"tool {tool!r} is not on the allowlist"
+        if tool not in self.allowed_tools:
+            return f"tool {tool!r} is not offered in this run (fault injection)"
         if not isinstance(arguments, dict):
             return "arguments must be an object"
         if tool == "semantic_search":

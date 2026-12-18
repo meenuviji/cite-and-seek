@@ -165,6 +165,12 @@ Evaluation runs never post. Every answer record carries an origin, `eval` or `de
 | 5 | Calls a tool named `write_file` | `policy.py`: allowlist refusal, traced. Three refusals give `halted: policy_refusals` |
 | 6 | The answer is edited after approval | `gate.py` (`agent post`): the recomputed SHA-256 differs from the approval record, so the post is refused |
 
+**Fault injection** (for the live controlled failure, `docs/packet/evidence/controlled-failure.md`): `agent ask --fault grep-only` offers only `grep`, `propose_answer`, and `abstain` for that one run.
+- **Scope:** only `semantic_search` and `read_file` are removed. The policy refuses either one if it is called anyway, as "not offered in this run", and the refusal is traced. Nothing else changes: same instructions, budget, validator, and final turn.
+- **Trace:** every trace record carries the fault (`"fault": "grep-only"`), and a normal run records `"fault": null`.
+- **Where it is allowed:** only with `--dev` or `--incident`. It is refused for `--question`, and in every evaluation run: `run_question(..., evaluation=True)` refuses a fault, and `eval run` has no `--fault` flag.
+- **Posting:** a fault-injection answer is never saved for review or posting.
+
 ## 14. Owner decisions on the open items (2026-12-18)
 
 The owner decided each item. The sections above already include these decisions.

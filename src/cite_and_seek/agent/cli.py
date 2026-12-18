@@ -19,7 +19,7 @@ import yaml
 from dotenv import load_dotenv
 
 from cite_and_seek.agent import gate, tools
-from cite_and_seek.agent.loop import FINAL_TURN_FORMS, OpenAIAgentModel, run_question
+from cite_and_seek.agent.loop import FAULTS, FINAL_TURN_FORMS, OpenAIAgentModel, run_question
 from cite_and_seek.generation import GeneratorSetupError
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -72,7 +72,10 @@ def dev_query(n: int) -> str:
     return queries[n - 1]
 
 
-def ask(question: str | None, incident: str | None, final_turn_form: str, dev: int | None = None) -> None:
+def ask(question: str | None, incident: str | None, final_turn_form: str, dev: int | None = None,
+        fault: str | None = None) -> None:
+    if fault is not None and dev is None and incident is None:
+        sys.exit("--fault is allowed only with --dev or --incident (contract section 13)")
     excluded: frozenset[str] = frozenset()
     traces_root = REPORTS_TRACES_DIR  # free text: never a readable folder
     try:
@@ -90,12 +93,18 @@ def ask(question: str | None, incident: str | None, final_turn_form: str, dev: i
     answer_id = new_answer_id()
     trace_dir = traces_root / answer_id
     result = run_question(question, model=model, corpus_root=CORPUS_ROOT, retriever=retriever,
-                          trace_dir=trace_dir, excluded_paths=excluded, final_turn_form=final_turn_form)
+                          trace_dir=trace_dir, excluded_paths=excluded, final_turn_form=final_turn_form,
+                          fault=fault)
     print(f"Answer ID: {answer_id}")
     print(f"State: {result.state}" + (f" ({result.halt_reason})" if result.halt_reason else ""))
+    if fault is not None:
+        print(f"Fault injection: {fault} (only {', '.join(sorted(FAULTS[fault]))} offered)")
     if result.state == "answered":
         print(result.answer)
         print("Citations: " + ", ".join(f"{c.path}:{c.start}-{c.end}" for c in result.source_citations))
+    if result.state == "answered" and fault is not None:
+        print("Not saved for review: a fault-injection answer is never posted")
+    elif result.state == "answered":
         gate.save_answer(gate.AnswerRecord(
             answer_id=answer_id, origin="demo", question=question, answer=result.answer,
             citations=result.citations, ledger=result.ledger.entries(), steps=result.steps,
@@ -145,6 +154,10 @@ def add_parser(commands) -> None:
                                            "trace to dev/traces/")
     ask_parser.add_argument("--final-turn-form", choices=FINAL_TURN_FORMS, default="allowed_tools",
                             help="how the final turn is restricted (contract section 1)")
+    ask_parser.add_argument("--fault", choices=tuple(FAULTS),
+                            help="fault injection for the controlled failure: grep-only offers only grep, "
+                                 "propose_answer and abstain; only with --dev or --incident; never saved "
+                                 "for posting")
     gate_parser = agent_commands.add_parser("gate", help="human gate")
     gate_commands = gate_parser.add_subparsers(dest="gate_command", required=True)
     review_parser = gate_commands.add_parser("review", help="show an answer with its real cited lines; decide")
@@ -156,7 +169,7 @@ def add_parser(commands) -> None:
 
 def run(args: argparse.Namespace) -> None:
     if args.agent_command == "ask":
-        ask(args.question, args.incident, args.final_turn_form, dev=args.dev)
+        ask(args.question, args.incident, args.final_turn_form, dev=args.dev, fault=args.fault)
     elif args.agent_command == "gate":
         gate_review(args.answer_id, args.approver)
     elif args.agent_command == "post":
