@@ -341,6 +341,15 @@ An ID that the agent abstained on or halted on has no owner label, and it counts
 - One codebase.
 - The sub-claims and target subset come from failures on the tuning split, so any tuning gain is optimistic. The held-out run is the unbiased check.
 - Hosted generation is not bit-reproducible (decision 21).
+**Amended (2026-12-18), prose refusals and verdict tiers:** Added by the owner before any agent run on the tuning or held-out split. No text above is changed.
+- **Prose refusals in both arms:** the prose-refusal rule applies to both arms when the paired comparison is computed. A prose refusal is never correct in either arm. The RAG baseline is recomputed under this rule from the owner's prose-refusal review. If the review flags none of the RAG answers judged correct, the recomputed baseline equals the stated 5/9.
+- **Verdict tiers as paired gains:** the gain is the agent's judged-correct count minus the RAG arm's, on the 9 held-out answerable questions, both computed under the prose-refusal rule.
+  - **Supported:** a gain of at least 3, and both guards hold.
+  - **Inconclusive:** a gain of 1 or 2, and both guards hold.
+  - **Not supported:** no gain, or either guard fails.
+- **Reporting:** `eval compare-agent` reports both the stated baseline (5/9) and the recomputed baseline.
+- **Q015 sub-claim measure:** for the absence question, report whether `grep` was called and how many times, since no single file holds an absence.
+- **Incorrect guard:** counts the judge label `incorrect` only. Halted runs count as not correct in the primary metric and are reported by reason, but are not added to the guard, so a single failure is never counted twice.
 **Status:** accepted
 
 ## Leakage controls
