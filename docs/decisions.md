@@ -387,6 +387,35 @@ An ID that the agent abstained on or halted on has no owner label, and it counts
 ```
 **Status:** accepted
 
+## 27. Frozen v2.0 agent configuration
+**Decision:** Frozen on 2026-12-18, before any agent run on the held-out split. Decided on agent behaviour only: terminal states, tool-call counts, and validator verdict codes from the tuning runs. No agent run has been judged, and no judge output on any agent run has been seen. The v2.0 held-out run uses this configuration and no other.
+- **Agent instructions:** revision 2 of 2 (decision 26 revision log), `AGENT_INSTRUCTIONS` in `src/cite_and_seek/agent/loop.py`, sha256 `d774d48fb2e56d5880092fdca33d149542ef9f7d6909dab181189cf9b671e982`. The rules restate the v02 rules for tools (v02 `SYSTEM_PROMPT` sha256 `1a906f90db28017675ffb9fca40aeea6e205831c4f62e991b300089b62346f5e`). Tool schemas sha256 `3c76bc7be9c91beea2de8f773c0f986628ac972e4d0c05bc8edd9a5821ba01f9`.
+- **Model:** OpenAI `gpt-5.4-mini-2026-03-17` through the Responses API (decision 21). Temperature 0, reasoning effort `none`, `max_output_tokens` 4096, `truncation` `disabled`, `store` false, SDK `openai==3.60.0`. `tool_choice` `required`, `parallel_tool_calls` false, final turn form `allowed_tools`.
+- **Tools:** `semantic_search`, `grep`, `read_file`, `propose_answer`, `abstain`. `semantic_search` uses the frozen v1.0 retrieval (decision 25: `all-MiniLM-L6-v2`, about 200-token chunks, numpy brute-force cosine) with k = 5. `grep` is case-insensitive literal search, with at most 20 hits and a 200-character pattern cap. `read_file` returns at most 200 lines per call. The policy halts after 3 refusals. The embedding model loads offline (`HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`).
+- **Budget:** 8 counted tool calls per question (investigation tools and refused calls count; `propose_answer` and `abstain` do not), then one final turn restricted to `propose_answer` or `abstain`. At most 2 failed validations per question. $0.50 per question, a $25 run limit checked before any question, and 120 s of wall clock per question.
+- **Judge:** `gemini-3.6-flash`, temperature 0, `JUDGE_SYSTEM_PROMPT` sha256 `d58bd6787a57e92db50e6c362c1a0901d65833012f003b076d01a6b111ab34d8` (decision 14), with a $20 judge cost limit. It is the same judge as the RAG arm (decision 25).
+- **Code:** the commit that records this decision. Its agent code is unchanged since `f0ccee1` (revision 2). Every held-out run records its commit and refuses to run on a dirty tree.
+- **Final tuning run:** `20261218T233924Z-agent-f0ccee1` (results in `4c6cfa3`, not judged). It is the last tuning run before the freeze, so decision 26's sub-claim assessment and owner-check sample use it.
+
+**Rationale:** Revision 2 removed every halt (10 to 0; 0 validation failures, against revision 1's 25 `format` failures, all mismatches) and kept revision 1's investigation: `grep` on 12 questions and `read_file` on 13 (revision 1: 12 and 14). Revision 0 was rejected because 31 of 42 questions ended after a single `semantic_search`, so it would barely differ from one-shot RAG and would not test agentic retrieval.
+
+| Tuning split, 42 questions | Revision 0 | Revision 1 | Revision 2 |
+|---|---|---|---|
+| Validated / abstained / halted | 29 / 10 / 3 | 25 / 7 / 10 | 35 / 7 / 0 |
+| Ended after a single `semantic_search` | 31 | 22 | 25 |
+| Questions calling `grep` / `read_file` | 1 / 6 | 12 / 14 | 12 / 13 |
+| Correct abstentions (unanswerable) | 6/6 | 5/6 | 4/6 |
+| Total cost | $0.1180 | $0.1710 | $0.1467 |
+
+**Named risk:** correct abstentions on unanswerable tuning questions fell 6/6, 5/6, 4/6 across revisions 0, 1, and 2. Q050 was missed from revision 1, and Q047 also from revision 2. The premortem (`docs/packet/06-premortem.md`) predicted this failure: extra searching leads the agent to answer questions it should abstain on. Two tuning questions are within the decision 24 noise floor, and Q050 flipped there with no prompt change. The trend is still recorded, not explained away. Decision 26's held-out guard decides whether it matters: correct abstentions must not fall below 1/2.
+**Noted:**
+- Q021 never called `read_file` in any revision, so the tuning runs give no `read_file` evidence for it under sub-claim (a).
+- Q015 abstained in revision 2 after 1 `grep` call. Under decision 26 it has no owner label and counts as not recovered.
+
+**Held-out run:** the held-out split (decision 17) runs exactly once with this configuration, with `--final`, never repeated. An `api_error` halt is remedied only by regenerating those question IDs alone with identical configuration (decision 26). A judge error is remedied only by re-judging `judge_error` answers alone with the same judge (decision 24 amendment). Neither counts as a second run. Nothing changes after the held-out results are seen: no instruction, setting, limit, or code change, and no rerun. Before the run, the owner runs the leakage check (decision 1, 2026-12-18 amendment).
+**Limitations:** the same as decision 26. 9 answerable and 2 unanswerable held-out questions, one grader, and one codebase. Hosted generation is not bit-reproducible (decision 21). The revisions were chosen on tuning-split behaviour, so tuning results are optimistic.
+**Status:** accepted
+
 ## Leakage controls
 Each control lists its status and the point where it is implemented.
 
