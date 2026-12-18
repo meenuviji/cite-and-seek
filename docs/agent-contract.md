@@ -74,7 +74,14 @@ The budget is checked before every call.
   - `grep` checks the clock between files.
   - `semantic_search` and `read_file` check it before they start.
   - The model call uses the OpenAI client's request timeout.
-- A tool whose deadline passes halts the run with `wallclock`. Each call's deadline is the time left in the question's 120 seconds.
+- A tool whose deadline passes halts the run with `wallclock`. Each call's deadline is the time left in the question's 120 seconds. There is no fixed cap per tool.
+
+**Model-call retries**
+- The OpenAI client is created with `max_retries=0`. The agent does its own bounded retry instead.
+- Only transient errors are retried: HTTP 429 and 5xx. Any other error, such as another 4xx or a connection error, halts the run with `api_error` at once.
+- There are at most 2 retries, with a backoff of 1 s before the first and 2 s before the second. Backoff time counts against the question's 120 seconds.
+- Each attempt's request timeout is only the time still left. If no time would be left after the backoff, no retry is made.
+- When retries are exhausted, or no time is left to retry, the run halts with `api_error`. A request that times out means the question's time is used up, so the run halts with `wallclock`.
 
 ## 6. Evidence ledger (`ledger.py`)
 
@@ -193,3 +200,5 @@ The failing tests fix these details. The owner approved each one, and the sectio
 7. **Answer origin:** `eval` or `demo`; `agent post` refuses every `eval` answer (section 11).
 8. **Per-tool timeout:** cooperative deadline checks, never thread or signal interruption. `grep` checks between files, `semantic_search` and `read_file` check before they start, and the model call uses the OpenAI client's request timeout (section 5).
 9. **CLI commands:** one smoke test per command, added in the gate implementation step.
+10. **Per-tool deadline:** the time left in the question's 120 seconds, with no fixed cap per tool (section 5).
+11. **Model-call retries:** `max_retries=0` on the OpenAI client, plus the agent's own bounded retry for 429 and 5xx. At most 2 retries, with 1 s and 2 s backoff, and each attempt gets only the time still left. When retries are exhausted, the run halts with `api_error` (section 5).
