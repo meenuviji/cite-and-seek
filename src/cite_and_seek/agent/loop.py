@@ -204,6 +204,12 @@ def build_request(input_items: list, *, final: bool, final_turn_form: str) -> Ag
     return AgentRequest(AGENT_INSTRUCTIONS, list(input_items), terminal, "required", False)
 
 
+def _chunks_summary(hits) -> str:
+    """Trace summary only (contract section 10); the model sees _render_chunks."""
+    return f"{len(hits)} chunks: " + ", ".join(
+        f"{h.chunk.corpus_path}:{h.chunk.start_line}-{h.chunk.end_line}" for h in hits)
+
+
 def _render_chunks(hits) -> str:
     if not hits:
         return "no chunks"
@@ -298,7 +304,8 @@ class _Run:
         return RunResult(state, halt_reason, answer, tuple(citations), tuple(source_citations), abstain_reason,
                          self.steps, self.cost, self.ledger)
 
-    def run_tool(self, call: ToolCall) -> str:
+    def run_tool(self, call: ToolCall) -> tuple[str, str]:
+        """(output for the model, summary for the trace)."""
         args = call.arguments
         deadline = self.budget.deadline
         if call.name == "semantic_search":
@@ -307,17 +314,19 @@ class _Run:
                     if h.chunk.corpus_path not in self.excluded_paths]
             for hit in hits:
                 self.ledger.record_chunk(hit.chunk)
-            return _render_chunks(hits)
+            return _render_chunks(hits), _chunks_summary(hits)
         if call.name == "grep":
             result = tools.grep(self.corpus_root, args["pattern"], excluded_paths=self.excluded_paths,
                                 deadline=deadline, clock=self.clock)
             for hit in result.hits:
                 self.ledger.record_seen(hit.path, hit.line, hit.text)
-            return _render_grep(result)
+            output = _render_grep(result)
+            return output, output.splitlines()[0][:200]
         file_lines = tools.read_file(self.corpus_root, args["path"], args["start"], args["end"],
                                      deadline=deadline, clock=self.clock)
         self.ledger.record_read(file_lines.path, file_lines.start, file_lines.end, "\n".join(file_lines.lines))
-        return _render_lines(file_lines)
+        output = _render_lines(file_lines)
+        return output, output.splitlines()[0][:200]
 
     def loop(self) -> RunResult:
         while True:
@@ -374,13 +383,13 @@ class _Run:
                 continue
 
             try:
-                output = self.run_tool(call)
+                output, summary = self.run_tool(call)
             except tools.ToolTimeout:
                 self.trace(call.name, call.arguments, policy_record, "halted: wallclock")
                 return self.result("halted", halt_reason="wallclock")
             except tools.ToolError as error:
-                output = f"error: {error}"
-            self.trace(call.name, call.arguments, policy_record, output.splitlines()[0][:200])
+                output = summary = f"error: {error}"
+            self.trace(call.name, call.arguments, policy_record, summary)
             self.reply(call, output)
 
 

@@ -65,5 +65,28 @@ def test_is_read_with_a_gap_between_read_ranges():
     assert not ledger.is_read("code/orders.py", 4, 9)
 
 
+def test_a_repeated_chunk_is_recorded_once():
+    ledger = Ledger()
+    c = chunk("code/orders.py", 1, 10, "app/orders.py")
+    first = ledger.record_chunk(c)
+    assert ledger.record_chunk(c) == first
+    assert ledger.entries() == (first,)
+
+
+def test_a_repeated_range_with_different_content_is_kept_for_the_hash_check():
+    ledger = Ledger()
+    ledger.record_read("code/orders.py", 1, 2, "a\nb")
+    ledger.record_read("code/orders.py", 1, 2, "a\nCHANGED")
+    assert len(ledger.entries()) == 2
+    assert len({e.sha256 for e in ledger.entries()}) == 2
+
+
+def test_the_same_range_as_read_and_as_seen_are_separate_entries():
+    ledger = Ledger()
+    ledger.record_seen("code/orders.py", 12, "x")
+    ledger.record_read("code/orders.py", 12, 12, "x")
+    assert [e.kind for e in ledger.entries()] == ["seen", "read"]
+
+
 def test_a_new_ledger_is_empty():
     assert Ledger().entries() == ()

@@ -174,6 +174,23 @@ def test_every_step_is_appended_to_the_trace_with_the_required_fields(corpus, re
     assert costs == sorted(costs)
 
 
+def test_semantic_search_trace_summary_lists_the_chunk_count_and_paths(corpus, retriever, tmp_path):
+    model = ScriptedModel([call("semantic_search", query="orders"), call("semantic_search", query="orders"),
+                           call("abstain", reason="none")])
+    result = run(model, corpus, retriever, tmp_path)
+    summaries = [r["result_summary"] for r in trace(tmp_path)]
+    assert summaries[0] == "2 chunks: code/orders.py:1-10, code/payments.py:1-6"
+    assert len(result.ledger.entries()) == 2  # the repeated search added no entries
+
+
+def test_the_model_still_receives_the_full_chunk_text(corpus, retriever, tmp_path):
+    model = ScriptedModel([call("semantic_search", query="orders"), call("abstain", reason="none")])
+    run(model, corpus, retriever, tmp_path)
+    output = model.requests[1].input[-1]["output"]
+    assert output.startswith('<chunk path="code/orders.py" lines="1-10">')
+    assert "def create_order(user_id, items):" in output
+
+
 # No memory across questions (contract section 6)
 
 def test_a_second_question_starts_with_an_empty_ledger(corpus, retriever, tmp_path):

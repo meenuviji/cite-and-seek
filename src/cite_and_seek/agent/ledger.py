@@ -35,8 +35,11 @@ class Ledger:
         return ledger
 
     def _add(self, corpus_path: str, start: int, end: int, kind: str, lines: list[str]) -> Entry:
+        """Each range is recorded once: an entry identical in path, range, kind and hash is not added
+        again. A repeat whose hash differs is kept, so the gate's hash check still sees it."""
         entry = Entry(corpus_path, start, end, kind, content_hash(lines))
-        self._entries.append(entry)
+        if entry not in self._entries:
+            self._entries.append(entry)
         return entry
 
     def record_read(self, corpus_path: str, start: int, end: int, text: str) -> Entry:
