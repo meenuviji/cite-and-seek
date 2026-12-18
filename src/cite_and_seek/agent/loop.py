@@ -41,7 +41,7 @@ class AgentRequest:
 
 
 class ModelAPIError(Exception):
-    """The LLM API failed. Transient errors (429, 5xx) are retried at most twice, with backoff
+    """The LLM API failed. Transient errors (429, 5xx, connection errors) are retried at most twice, with backoff
     RETRY_BACKOFF_S, each attempt given only the time left; otherwise the run halts with api_error."""
 
     def __init__(self, message: str, *, status: int | None = None) -> None:
@@ -57,7 +57,7 @@ RETRY_BACKOFF_S = (1.0, 2.0)
 
 
 def is_transient(error: ModelAPIError) -> bool:
-    """True for HTTP 429 and 5xx."""
+    """True for HTTP 429, 5xx, and connection errors (status None)."""
     raise NotImplementedError
 
 

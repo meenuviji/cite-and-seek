@@ -1,5 +1,5 @@
 """Model-call retries (contract section 5): max_retries=0 on the client, the agent's own bounded retry
-for 429 and 5xx, at most 2 retries with 1 s and 2 s backoff, each attempt given only the time left."""
+for 429, 5xx, and connection errors, at most 2 retries with 1 s and 2 s backoff, each attempt given only the time left."""
 
 import httpx
 import openai
@@ -21,19 +21,19 @@ def run(model, corpus, retriever, tmp_path, clock):
 
 # Classification
 
-@pytest.mark.parametrize("status", [429, 500, 502, 503, 504])
-def test_429_and_5xx_are_transient(status):
+@pytest.mark.parametrize("status", [429, 500, 502, 503, 504, None])
+def test_429_5xx_and_connection_errors_are_transient(status):
     assert is_transient(ModelAPIError("x", status=status))
 
 
-@pytest.mark.parametrize("status", [None, 400, 401, 403, 404, 422])
+@pytest.mark.parametrize("status", [400, 401, 403, 404, 422])
 def test_other_errors_are_not_transient(status):
     assert not is_transient(ModelAPIError("x", status=status))
 
 
 # The loop's bounded retry
 
-@pytest.mark.parametrize("status", [429, 503])
+@pytest.mark.parametrize("status", [429, 503, None])
 def test_one_transient_error_is_retried_after_a_1_second_backoff(corpus, retriever, tmp_path, status):
     clock = FakeClock()
     model = ScriptedModel([ModelAPIError("x", status=status), ABSTAIN()], clock=clock, seconds_per_call=10.0)
@@ -45,7 +45,7 @@ def test_one_transient_error_is_retried_after_a_1_second_backoff(corpus, retriev
 
 def test_two_transient_errors_are_retried_with_1_and_2_second_backoff(corpus, retriever, tmp_path):
     clock = FakeClock()
-    model = ScriptedModel([ModelAPIError("x", status=429), ModelAPIError("x", status=500), ABSTAIN()],
+    model = ScriptedModel([ModelAPIError("x", status=429), ModelAPIError("connection refused"), ABSTAIN()],
                           clock=clock, seconds_per_call=10.0)
     result, sleep = run(model, corpus, retriever, tmp_path, clock)
     assert result.state == "abstained"
@@ -53,16 +53,17 @@ def test_two_transient_errors_are_retried_with_1_and_2_second_backoff(corpus, re
     assert model.timeouts == pytest.approx([120.0, 109.0, 97.0])
 
 
-def test_third_transient_error_halts_with_api_error(corpus, retriever, tmp_path):
+@pytest.mark.parametrize("status", [503, None])
+def test_third_transient_error_halts_with_api_error(corpus, retriever, tmp_path, status):
     clock = FakeClock()
-    model = ScriptedModel([ModelAPIError("x", status=503) for _ in range(3)] + [ABSTAIN()], clock=clock)
+    model = ScriptedModel([ModelAPIError("x", status=status) for _ in range(3)] + [ABSTAIN()], clock=clock)
     result, sleep = run(model, corpus, retriever, tmp_path, clock)
     assert (result.state, result.halt_reason) == ("halted", "api_error")
     assert len(model.requests) == 3
     assert sleep.calls == [1.0, 2.0]
 
 
-@pytest.mark.parametrize("status", [None, 400, 401])
+@pytest.mark.parametrize("status", [400, 401])
 def test_non_transient_error_halts_with_api_error_without_retry(corpus, retriever, tmp_path, status):
     clock = FakeClock()
     model = ScriptedModel([ModelAPIError("x", status=status), ABSTAIN()], clock=clock)
@@ -72,9 +73,10 @@ def test_non_transient_error_halts_with_api_error_without_retry(corpus, retrieve
     assert sleep.calls == []
 
 
-def test_no_retry_when_no_time_would_be_left_after_the_backoff(corpus, retriever, tmp_path):
+@pytest.mark.parametrize("status", [429, None])
+def test_no_retry_when_no_time_would_be_left_after_the_backoff(corpus, retriever, tmp_path, status):
     clock = FakeClock()
-    model = ScriptedModel([ModelAPIError("x", status=429), ABSTAIN()], clock=clock, seconds_per_call=119.5)
+    model = ScriptedModel([ModelAPIError("x", status=status), ABSTAIN()], clock=clock, seconds_per_call=119.5)
     result, sleep = run(model, corpus, retriever, tmp_path, clock)
     assert (result.state, result.halt_reason) == ("halted", "api_error")
     assert len(model.requests) == 1
