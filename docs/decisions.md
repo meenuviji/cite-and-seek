@@ -6,6 +6,14 @@ Decisions agreed for Cite & Seek. Status is `accepted` or `pending`; pending dec
 **Decision:** `evaluation/questions/**` and `evaluation/synthetic_incidents/**` are locked by Edit deny rules in `.claude/settings.json`, and Read is denied on `evaluation/questions/golden_set.json`. Integrity is verified at every checkpoint, and before every commit, with `git diff --quiet v0.0 -- evaluation/questions evaluation/synthetic_incidents && echo PASS || echo FAIL`, which must print `PASS`. The owner runs the check, not the agent: before each commit, Claude asks the owner to run it and waits for the result.
 **Rationale:** Deny rules stop accidental edits and keep golden content out of Claude's context, preventing leakage into tunable parameters. The git diff catches changes the deny rules cannot, such as scripts or git operations. The owner runs it for separation of duties: the audited party does not run the audit.
 **Amended:** originally `git diff --stat …` with no stated runner. The agent's attempts to run it were denied, most likely because the Read deny rules on the locked paths cover `git diff` on them, which is consistent with this separation.
+**Amended (2026-12-18), owner-run leakage check (L6 exception):** `scripts/check_leakage.py` checks that no golden question and no incident expected answer appears in `corpus/`, which the agent searches with `grep` and `read_file` (agent contract section 13). The owner runs it as `uv run python scripts/check_leakage.py`, before the first tuning-split agent run and again before the held-out run.
+- **What it searches for:** the text of every golden question, from both splits, loaded through `load_golden` with its hash and split checks, and every incident `expected_answer`, loaded through `load_incidents`. It searches every corpus file listed by `list_corpus_paths`.
+- **How it matches:** case-insensitive, with runs of whitespace collapsed on both sides, so a copy re-wrapped across lines is still found. It finds verbatim copies only, not paraphrases.
+- **What it prints:** only the counts searched, the number of matches, and for each match the question or incident ID and the corpus path, then `PASS` or `FAIL`. It never prints golden or incident text.
+- **Pass condition:** the match count must be 0. The script exits 1 on any match.
+- **Who runs it:** only the owner. The script refuses to start inside a Claude Code session (when `CLAUDECODE` is set), and the agent never runs it. No test reads golden data.
+- **Why it is an exception:** L6 allows golden and incident originals to be read only by the grader and the strip script, and this is a third reader.
+- **Rationale:** the agent's tools search the corpus directly, so any golden text copied into `corpus/` would reach the agent verbatim. Separation of duties is the same as for the integrity check: the audited party does not run the audit.
 **Status:** accepted
 
 ## 2. Stripped incident copies for the corpus
@@ -345,7 +353,7 @@ Each control lists its status and the point where it is implemented.
 | L3 | Leave-one-out incident scoring per decision 11. | v0.2 | accepted |
 | L4 | After the strip script runs, add a Read deny on `/evaluation/synthetic_incidents/**` in the same commit. | Commit A | accepted |
 | L5 | Read and Edit deny on `/evaluation/README.md`. The owner fixes its counts by hand. | Commit 0 | accepted |
-| L6 | Deny rules block `git show`, `git cat-file`, and `git grep`. Golden and incident originals are never accessed through scripts, git, or any other route except the v0.2 grader and the Commit A strip script. | Commit 0 | accepted |
+| L6 | Deny rules block `git show`, `git cat-file`, and `git grep`. Golden and incident originals are never accessed through scripts, git, or any other route except the v0.2 grader, the Commit A strip script, and the owner-run leakage check (decision 1, 2026-12-18 amendment). | Commit 0 | accepted |
 | L7 | Grader terminal output shows aggregates and question IDs only; per-question detail goes to `reports/`, which is gitignored. | v0.2 | accepted |
 | L8 | The pipeline interface accepts `question: str` only. | Commit E / v0.2 | accepted |
 | L9 | Few-shot examples in any prompt come only from the dev set. | generation | accepted |
