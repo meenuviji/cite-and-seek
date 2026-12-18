@@ -369,6 +369,22 @@ An ID that the agent abstained on or halted on has no owner label, and it counts
 +
  Rules:
 ```
+**Revision log (2026-12-18), agent instructions revision 2 of 2:** The final revision allowed; no further change to the agent instructions is permitted before the freeze (decision 27). Decided on agent behaviour only, from the tuning run's terminal states, tool-call counts, and validator verdict codes, and from the owner-run format diagnostic. No agent run had been judged, and no judge output on any agent run had been seen.
+- **Hashes:** `AGENT_INSTRUCTIONS` sha256, revision 1 `90aa0414d1c50d0c0b3978f7e7908d9b455ffd376877d638241e74b10438f59e`, revision 2 `d774d48fb2e56d5880092fdca33d149542ef9f7d6909dab181189cf9b671e982`.
+- **Prompting result:** tuning run `20261218T232107Z-agent-01402fc` (revision 1; results committed in `f2a4793`; not judged), aggregates and IDs only, compared with revision 0:
+  - 42 questions: 25 validated answers, 7 abstentions, 10 halted.
+  - Halted by reason: `validation_failed_twice` 10 (Q002, Q003, Q004, Q009, Q012, Q017, Q018, Q023, Q033, Q036); no other reason; 0 `api_error`.
+  - Investigation increased: `grep` was called on 12 questions (revision 0: 1), `read_file` on 14 (revision 0: 6), and 22 of 42 questions ended after a single `semantic_search` (revision 0: 31).
+  - Validator verdict codes: 25 `format`, 1 `not_read`. The owner-run diagnostic re-ran the four format checks (bad list item, missing content, bad range, mismatch) on the recorded `propose_answer` arguments: all 25 `format` failures were a mismatch between the bracketed citations in the answer text and the citations list. No other check failed and none were unexplained.
+  - Q015 failed validation with `not_read`, then passed on its next proposal.
+  - Correct abstentions on unanswerable questions: 5/6.
+  - Total cost $0.1710.
+- **Diff:** one sentence pair appended to rule 2; nothing else in the instructions changed. It names no question IDs, files, or code identifiers.
+
+```diff
+-2. Cite every factual claim with the chunk or lines that support it, in the form [path:start-end], using a path and a line range exactly as semantic_search or read_file returned them. Cite only evidence you used. Pass the same citations, without brackets, as the citations argument of propose_answer.
++2. Cite every factual claim with the chunk or lines that support it, in the form [path:start-end], using a path and a line range exactly as semantic_search or read_file returned them. Cite only evidence you used. Pass the same citations, without brackets, as the citations argument of propose_answer. The citations list must contain exactly the same citations as the bracketed citations in the answer text, with identical paths and line ranges: every [path:start-end] in the answer appears in the list, and every entry in the list appears in the answer. Write the answer first, then copy each bracketed citation from it into the list.
+```
 **Status:** accepted
 
 ## Leakage controls
