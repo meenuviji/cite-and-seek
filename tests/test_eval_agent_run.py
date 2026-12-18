@@ -143,6 +143,10 @@ def test_summary_counts_only_abstain_as_abstention_and_only_api_error_as_error(a
     assert p["ids"] == {"false_abstention": ["Q2"], "missed_abstention": ["Q6"], "answered": ["Q1"]}
     assert [q["id"] for q in p["per_question"]] == ["Q1", "Q2", "Q3", "Q4", "Q5", "Q6"]
     assert p["tool_calls"]["read_file"] == 4
+    # Verdict codes per failed attempt, codes only: Q4 and Q6 failed twice on not_read.
+    codes = {q["id"]: q["validation_errors"] for q in p["per_question"]}
+    assert codes["Q4"] == codes["Q6"] == [["not_read"], ["not_read"]] and codes["Q1"] == []
+    assert p["validation_error_codes"] == {"not_read": 4}
     assert p["usage"]["cost_usd"] > 0
 
 

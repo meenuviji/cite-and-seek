@@ -201,6 +201,7 @@ class RunResult:
     files_read: tuple[str, ...] = ()  # corpus paths returned by read_file
     files_grep_hit: tuple[str, ...] = ()  # corpus paths in the grep hits returned
     files_search_hit: tuple[str, ...] = ()  # corpus paths of the chunks semantic_search returned
+    validation_errors: tuple[tuple[str, ...], ...] = ()  # verdict codes of each failed propose_answer, in order
 
 
 def effective_tool_names(request: AgentRequest) -> frozenset[str]:
@@ -284,6 +285,7 @@ class _Run:
         self.files_read: set[str] = set()
         self.files_grep_hit: set[str] = set()
         self.files_search_hit: set[str] = set()
+        self.validation_errors: list[tuple[str, ...]] = []
         self.validation_failures = 0
         self.input: list = [{"role": "user", "content": f"<question>\n{question}\n</question>"}]
         trace_dir = Path(trace_dir)
@@ -346,7 +348,8 @@ class _Run:
                          reasoning_tokens=self.tokens["reasoning"], tool_calls=dict(self.tool_calls),
                          refusals=self.refusals, files_read=tuple(sorted(self.files_read)),
                          files_grep_hit=tuple(sorted(self.files_grep_hit)),
-                         files_search_hit=tuple(sorted(self.files_search_hit)))
+                         files_search_hit=tuple(sorted(self.files_search_hit)),
+                         validation_errors=tuple(self.validation_errors))
 
     def run_tool(self, call: ToolCall) -> tuple[str, str]:
         """(output for the model, summary for the trace)."""
@@ -420,6 +423,7 @@ class _Run:
                     return self.result("answered", answer=call.arguments["answer"], citations=check.citations,
                                        source_citations=check.source_citations)
                 self.validation_failures += 1
+                self.validation_errors.append(tuple(check.errors))
                 failed = f"validation failed: {', '.join(check.errors)}"
                 if self.validation_failures >= MAX_VALIDATION_FAILURES:
                     self.trace(call.name, call.arguments, policy_record,

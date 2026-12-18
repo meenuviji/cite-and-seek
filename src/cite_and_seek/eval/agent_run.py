@@ -143,6 +143,7 @@ def answer_row(q, result: RunResult, latency_s: float, trace: str) -> dict:
         "tool_calls": result.tool_calls, "refusals": result.refusals,
         "files_read": list(result.files_read), "files_grep_hit": list(result.files_grep_hit),
         "files_search_hit": list(result.files_search_hit),
+        "validation_errors": [list(codes) for codes in result.validation_errors],
         "trace": trace,
     }
 
@@ -271,6 +272,16 @@ def regenerate_api_errors(run_id: str) -> None:
     print(f"regenerated {sorted(errored)} in {run_id}; still api_error: {summary['errors']['ids']}; wrote {path}")
 
 
+def _code_counts(rows: list[dict]) -> dict[str, int]:
+    """Failed validation attempts per verdict code, over the run."""
+    counts: dict[str, int] = {}
+    for r in rows:
+        for codes in r.get("validation_errors", []):
+            for code in codes:
+                counts[code] = counts.get(code, 0) + 1
+    return dict(sorted(counts.items()))
+
+
 def _latency(values: list[float]) -> dict:
     values = sorted(values)
     return {"mean": statistics.mean(values) if values else None,
@@ -318,9 +329,12 @@ def summarize(rows: list[dict]) -> dict:
             "answered": sorted(r["id"] for r in answered),
         },
         "tool_calls": dict(sorted(tool_totals.items())),
+        "validation_error_codes": _code_counts(rows),
         "per_question": [
             {"id": r["id"], "answerable": r["answerable"], "state": r["state"], "halt_reason": r["halt_reason"],
              "steps": r["steps"], "tool_calls": r["tool_calls"], "refusals": r["refusals"],
+             # Validator verdict codes (format, not_read, unmapped_path) of each failed attempt: codes only.
+             "validation_errors": r.get("validation_errors", []),
              "cost_usd": round(r["cost_usd"], 8), "latency_s": round(r["latency_s"], 3)}
             for r in rows],
         "usage": {

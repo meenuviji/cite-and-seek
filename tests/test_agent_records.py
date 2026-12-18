@@ -65,6 +65,19 @@ def test_read_file_alone_records_no_search_hit(corpus, retriever, tmp_path):
     assert (result.files_read, result.files_search_hit) == (("code/orders.py",), ())
 
 
+def test_each_failed_validation_records_its_verdict_codes(corpus, retriever, tmp_path):
+    unread = call("propose_answer", answer="Cancel sets a flag [code/orders.py:11-13].",
+                  citations=["code/orders.py:11-13"])
+    passed = run(ScriptedModel([READ(), unread, GOOD()]), corpus, retriever, tmp_path)
+    assert (passed.state, passed.validation_errors) == ("answered", (("not_read",),))
+    unread2 = call("propose_answer", answer="Cancel sets a flag [code/orders.py:11-13].",
+                   citations=["code/orders.py:11-13"])
+    badform = call("propose_answer", answer="No citation here.", citations=[])
+    halted = run(ScriptedModel([READ(), unread2, badform]), corpus, retriever, tmp_path / "second")
+    assert (halted.halt_reason, halted.validation_errors) == ("validation_failed_twice", (("not_read",), ("format",)))
+    assert run(ScriptedModel([READ(), GOOD()]), corpus, retriever, tmp_path / "third").validation_errors == ()
+
+
 def test_a_refused_read_file_records_no_file(corpus, retriever, tmp_path):
     model = ScriptedModel([call("read_file", path="../.env", start=1, end=5), call("abstain", reason="none")])
     result = run(model, corpus, retriever, tmp_path)
