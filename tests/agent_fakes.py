@@ -132,7 +132,7 @@ class ScriptedModel:
         self.clock = clock
         self.seconds_per_call = seconds_per_call
 
-    def count_input_tokens(self, request: AgentRequest) -> int:
+    def count_input_tokens(self, request: AgentRequest, *, timeout_s: float) -> int:
         return self.input_tokens
 
     def respond(self, request: AgentRequest, *, timeout_s: float) -> ModelTurn:
