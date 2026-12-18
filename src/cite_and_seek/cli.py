@@ -190,6 +190,12 @@ def main() -> None:
                              "(decision 26; prints golden questions)")
     prose.add_argument("--rag", dest="rag_run", required=True, help="frozen RAG v1.0 held-out run_id")
     prose.add_argument("--agent", dest="agent_run", required=True, help="agent held-out run_id")
+    compare = eval_commands.add_parser(
+        "compare-agent", help="apply decision 26 to an agent run against frozen RAG v1.0 (counts and IDs only)")
+    for flag, help_text in (("--baseline", "frozen v1.0 RAG run_id, same split"), ("--baseline-judge", "its judge run_id"),
+                            ("--variant", "agent run_id"), ("--variant-judge", "its judge run_id")):
+        compare.add_argument(flag, required=True, help=help_text)
+    compare.add_argument("--tuning-agent", help="held-out mode only: the final tuning agent run, for sub-claims")
     d24 = eval_commands.add_parser("decision24", help="apply decision 24's keep rule (counts and IDs only)")
     for flag, help_text in (("--baseline", "official v0.2 run_id"), ("--baseline-judge", "its judge run_id"),
                             ("--variant", "v03-relaxed run_id"), ("--variant-judge", "its judge run_id"),
@@ -286,6 +292,10 @@ def run_eval(args: argparse.Namespace) -> None:
         from cite_and_seek.eval.prose_review import run_prose_review
 
         run_prose_review(args.rag_run, args.agent_run)
+    elif args.eval_command == "compare-agent":
+        from cite_and_seek.eval.compare_agent import run_compare_agent
+
+        run_compare_agent(args.baseline, args.baseline_judge, args.variant, args.variant_judge, args.tuning_agent)
     elif args.eval_command == "decision24":
         from cite_and_seek.eval.decision24 import run_decision24
 
