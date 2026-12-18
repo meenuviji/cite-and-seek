@@ -192,3 +192,19 @@ The trace's result summary shows only the first hit of each grep; the model rece
 
 Neither live run triggered the predicted failure. The model avoided it: it cited only lines it had received, or it abstained. The fixture triggered the failure, and the validator caught it.
 
+## Model output (tuning run, revision 1)
+
+**Source:** evaluation run `20261218T232107Z-agent-01402fc`, on the tuning split, recorded on 2026-12-18. It used `AGENT_INSTRUCTIONS` revision 1 (sha256 `90aa0414d1c50d0c0b3978f7e7908d9b455ffd376877d638241e74b10438f59e`) at commit `01402fc`. The run was not judged. The verdict codes come from the run's results file (`per_question[].validation_errors`, recorded by the harness since commit `02e720a`); they were not extracted by hand. The question is a golden tuning question, so no question, answer, or citation text is reproduced here (L7, L15).
+
+- **Question:** Q015.
+- **Validator verdict, attempt 1:** `not_read`. At least one citation lay outside every range the ledger records as read.
+- **Retry:** one, with the validator's feedback.
+- **Validator verdict, attempt 2:** passed.
+- **Terminal state:** `answered`.
+- **Failure triggered:** yes, in a live evaluation run. The validator caught it, and the model corrected it after feedback.
+
+| Run | Source | Unread citation attempted | Validator | Terminal state |
+|---|---|---|---|---|
+| Tuning run, revision 1, Q015 | model output (evaluation run) | yes | `not_read`, then passed | answered |
+
+This is the first live observation of the predicted failure. The Limits section above ("A live model citing unread lines has not been observed") was written before this run and is left unchanged.
