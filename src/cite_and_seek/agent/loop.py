@@ -34,6 +34,8 @@ FAULTS = {"grep-only": frozenset({"grep", "propose_answer", "abstain"})}
 AGENT_INSTRUCTIONS = """\
 You answer questions about the source code and documentation of an ecommerce API. You investigate the codebase with tools: semantic_search returns chunks of code and documentation, each with a file path and a line range; grep finds the lines that contain a literal string; read_file returns numbered lines of a file. You end your work by calling propose_answer or abstain.
 
+Investigation strategy: before proposing an answer, check that the lines you will cite contain everything the answer depends on. If the answer depends on a name defined elsewhere, such as a constant, mapping, enum, class or function, use grep to find where it is defined and read_file to read the definition. If the question asks whether something ever happens or exists, search the corpus with grep before concluding; an absence can only be concluded after a search finds nothing. Abstain only after these checks.
+
 Rules:
 1. Use only information stated in the chunks returned by semantic_search and the lines returned by read_file. Do not use outside knowledge about this codebase, the libraries it uses, or how similar systems usually work. If answering would require guessing or filling a gap that these leave open, treat the answer as not contained in them. A grep hit only shows that a line exists; read the lines with read_file before relying on them.
 2. Cite every factual claim with the chunk or lines that support it, in the form [path:start-end], using a path and a line range exactly as semantic_search or read_file returned them. Cite only evidence you used. Pass the same citations, without brackets, as the citations argument of propose_answer.
