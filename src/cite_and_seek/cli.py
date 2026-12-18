@@ -1,4 +1,4 @@
-"""Command-line interface: search (retrieval only) and ask (retrieval plus generation)."""
+"""Command-line interface: search (retrieval only), ask (retrieval plus generation), eval, and agent."""
 
 import argparse
 import sys
@@ -183,8 +183,14 @@ def main() -> None:
                             ("--variant", "v03-relaxed run_id"), ("--variant-judge", "its judge run_id"),
                             ("--noise", "noise-control run_id")):
         d24.add_argument(flag, required=True, help=help_text)
+    # Imported here: the agent's tools import build_retriever and DEFAULT_K from this module.
+    from cite_and_seek.agent import cli as agent_cli
+
+    agent_cli.add_parser(commands)
     args = parser.parse_args()
-    if args.command == "eval":
+    if args.command == "agent":
+        agent_cli.run(args)
+    elif args.command == "eval":
         from cite_and_seek.eval.runinfo import DirtyTreeError
 
         try:

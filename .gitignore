@@ -7,3 +7,5 @@ venv/
 .env.*
 reports/
 .claude/worktrees/
+# Agent traces for dev-set queries and incident demos (agent contract section 10)
+dev/traces/

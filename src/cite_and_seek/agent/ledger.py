@@ -27,6 +27,13 @@ class Ledger:
     def __init__(self) -> None:
         self._entries: list[Entry] = []
 
+    @classmethod
+    def from_entries(cls, entries) -> "Ledger":
+        """Rebuild a saved ledger, e.g. for the gate's review of a stored answer."""
+        ledger = cls()
+        ledger._entries = list(entries)
+        return ledger
+
     def _add(self, corpus_path: str, start: int, end: int, kind: str, lines: list[str]) -> Entry:
         entry = Entry(corpus_path, start, end, kind, content_hash(lines))
         self._entries.append(entry)
