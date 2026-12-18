@@ -350,6 +350,7 @@ An ID that the agent abstained on or halted on has no owner label, and it counts
 - **Reporting:** `eval compare-agent` reports both the stated baseline (5/9) and the recomputed baseline.
 - **Q015 sub-claim measure:** for the absence question, report whether `grep` was called and how many times, since no single file holds an absence.
 - **Incorrect guard:** counts the judge label `incorrect` only. Halted runs count as not correct in the primary metric and are reported by reason, but are not added to the guard, so a single failure is never counted twice.
+**Note (2026-12-18), owner-check tool:** The owner check uses `eval agent-grade` rather than the decision 15 calibration tool (`eval calibrate grade`). Decision 26 requires sub-claim additions and a refusal once a judge run on the run exists, and that tool has neither. `eval agent-grade` reuses that tool's sampling function, label format, and display, so the method is unchanged. Agreement with the judge is reported separately for the random 15 and for the sub-claim additions.
 **Status:** accepted
 
 ## Leakage controls
