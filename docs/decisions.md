@@ -6,6 +6,14 @@ Decisions agreed for Cite & Seek. Status is `accepted` or `pending`; pending dec
 **Decision:** `evaluation/questions/**` and `evaluation/synthetic_incidents/**` are locked by Edit deny rules in `.claude/settings.json`, and Read is denied on `evaluation/questions/golden_set.json`. Integrity is verified at every checkpoint, and before every commit, with `git diff --quiet v0.0 -- evaluation/questions evaluation/synthetic_incidents && echo PASS || echo FAIL`, which must print `PASS`. The owner runs the check, not the agent: before each commit, Claude asks the owner to run it and waits for the result.
 **Rationale:** Deny rules stop accidental edits and keep golden content out of Claude's context, preventing leakage into tunable parameters. The git diff catches changes the deny rules cannot, such as scripts or git operations. The owner runs it for separation of duties: the audited party does not run the audit.
 **Amended:** originally `git diff --stat …` with no stated runner. The agent's attempts to run it were denied, most likely because the Read deny rules on the locked paths cover `git diff` on them, which is consistent with this separation.
+**Amended (2026-12-18), owner-run leakage check (L6 exception):** `scripts/check_leakage.py` checks that no golden question and no incident expected answer appears in `corpus/`, which the agent searches with `grep` and `read_file` (agent contract section 13). The owner runs it as `uv run python scripts/check_leakage.py`, before the first tuning-split agent run and again before the held-out run.
+- **What it searches for:** the text of every golden question, from both splits, loaded through `load_golden` with its hash and split checks, and every incident `expected_answer`, loaded through `load_incidents`. It searches every corpus file listed by `list_corpus_paths`.
+- **How it matches:** case-insensitive, with runs of whitespace collapsed on both sides, so a copy re-wrapped across lines is still found. It finds verbatim copies only, not paraphrases.
+- **What it prints:** only the counts searched, the number of matches, and for each match the question or incident ID and the corpus path, then `PASS` or `FAIL`. It never prints golden or incident text.
+- **Pass condition:** the match count must be 0. The script exits 1 on any match.
+- **Who runs it:** only the owner. The script refuses to start inside a Claude Code session (when `CLAUDECODE` is set), and the agent never runs it. No test reads golden data.
+- **Why it is an exception:** L6 allows golden and incident originals to be read only by the grader and the strip script, and this is a third reader.
+- **Rationale:** the agent's tools search the corpus directly, so any golden text copied into `corpus/` would reach the agent verbatim. Separation of duties is the same as for the integrity check: the audited party does not run the audit.
 **Status:** accepted
 
 ## 2. Stripped incident copies for the corpus
@@ -266,6 +274,149 @@ These values are the ones recorded by the official v0.2 run `20261210T214118Z-ru
 **Limitations:** The held-out split has 9 answerable and 2 unanswerable questions, so one question moves a rate by about 11 or 50 points. Hosted generation is not bit-reproducible (decision 21). The judge's calibration (decision 15) was measured on tuning-split RAG answers.
 **Status:** accepted
 
+## 26. v2.0 preregistration: agent vs frozen RAG v1.0
+**Decision:** Preregistered (L11) on 2026-12-18. It is committed before any tuning-split run and before any live agent output has been seen, including dev-set smoke tests. The agent is specified in `docs/agent-contract.md`.
+**Hypothesis:** An agentic loop with tool choice (`semantic_search`, `grep`, `read_file`) recovers failures that one-shot RAG v1.0 cannot, without adding wrong answers. There are two sub-claims, from the v1.0 failure taxonomy (`docs/RESULTS-v1.0.md`):
+- **(a) `read_file` recovers chunk-boundary failures.** In these, the golden file was in the top 5, but the deciding code was in no retrieved chunk. They are Q009, Q033, and Q034 (`ALLOWED_TRANSITIONS`, `app/services/order_service.py:9`) and Q021 (`get_current_user`, defined at `app/auth_utils.py:45`).
+- **(b) `grep` lets the agent answer absence questions,** which a fixed top-5 retrieval cannot establish: Q015.
+
+These IDs and locations come from the owner's review of graded tuning answers. They are used only for reporting. They never enter the agent's instructions or any tunable setting.
+**Arms:** Frozen RAG v1.0 (decision 25) against the agent. Both use the same model snapshot (`gpt-5.4-mini-2026-03-17`), temperature 0, the v02 citation and abstention rules, and the same judge (`gemini-3.6-flash`, decision 14 prompt). The only difference is one-shot retrieval against an agentic loop with tool choice. The agent-only settings that make the loop work are listed in contract section 1.
+**Tuning target subset:** 11 questions.
+- The 10 v1.0 tuning failures that were not answered from the right evidence:
+  - Q003 and Q041 (retrieval miss; answered and judged incorrect).
+  - Q001, Q011, and Q031 (ranked too low; abstained).
+  - Q015, Q021, Q033, Q034, and Q035 (golden file in the top 5; abstained).
+- Q009 (golden file in the top 5; judged incorrect), for sub-claim (a).
+**Protocol:**
+1. Development uses the dev set only (decision 7).
+2. Then the tuning split (decision 17). There, the agent instructions may be revised at most twice, and each revision is logged with its diff and the tuning result that prompted it.
+3. Then the freeze (decision 27).
+4. Then one held-out run with `--final`, never repeated. Nothing changes after the held-out results are seen.
+
+No tuning-split run happens before this decision is committed.
+**Disclosure:** The v1.0 held-out results (the decision 25 run) were seen before this agent was designed. The agent is not tuned on held-out questions, and their content has not been inspected for this purpose.
+**Terminal states** (contract section 7): abstain, validated answer, or halted. Only `abstain()` counts as an abstention.
+- Runs halted for `budget`, `wallclock`, `policy_refusals`, `validation_failed_twice`, or `no_tool_call` count against the agent on answerable questions, and are not correct abstentions on unanswerable ones.
+- Runs halted for `api_error` are infrastructure errors, not agent outcomes. The only remedy is regenerating those question IDs alone with identical configuration, as decision 24's amendment allows, never a full rerun. Their count is reported.
+**Prose refusals:**
+- **Rule:** a `propose_answer()` that states the evidence is insufficient never counts as correct or as a recovery. It is listed next to false abstentions.
+- **Who identifies them:** the owner, by the same rule for both arms, after the freeze. The owner works on the held-out answers of both arms, shuffled together without arm labels, before seeing the agent arm's judge output, in their own terminal (the L7 exception).
+- **Disclosure:** the RAG arm's held-out judge labels were already seen.
+**Primary metric:** Judged correct on the 9 held-out answerable questions, paired against v1.0. The v1.0 baseline is 5/9: Q014, Q025, Q026, Q030, and Q045.
+**Guards** (v1.0 held-out baselines from `docs/RESULTS-v1.0.md`):
+- Judged incorrect must not rise by more than 1. The baseline is 2/9 (Q005, Q006), so the limit is 3/9.
+- Correct abstentions on unanswerable questions must not fall by more than 1. The baseline is 2/2, so the floor is 1/2.
+- Ledger-verified citation validity is reported.
+
+**Verdict:** Three tiers on the held-out primary metric, against the baseline of 5/9:
+- **Supported:** judged correct rises by at least 3 (to 8/9 or more), and both guards hold.
+- **Inconclusive:** a rise of 1 or 2 with both guards holding. This is within the noise floor.
+- **Not supported:** no rise, or either guard fails.
+
+**Sub-claims:** (a) and (b) are assessed separately, by ID, on the final tuning run (the last one before the freeze). The result is labelled optimistic, because these IDs come from tuning failures. For each of Q009, Q021, Q033, and Q034 (a) and Q015 (b), two things are reported:
+- whether the agent called `read_file` or `grep` on the deciding file;
+- whether the owner's label is `correct`.
+
+An ID that the agent abstained on or halted on has no owner label, and it counts as not recovered.
+**Noise floor:** In decision 24's noise control, one rerun of the unchanged v02 prompt flipped rule-based outcomes on 4 tuning questions. Held-out differences of 1 to 2 questions are therefore within noise and are reported as such.
+**Always reported:**
+- Cost and latency, per question and per correct answer.
+- Steps per question.
+- Tool-choice counts by question.
+- Halted counts by reason.
+- For each sub-claim ID, whether the agent called `read_file` or `grep` on the deciding file.
+**Owner check:** The owner grades agent answers blind with the existing calibration tool (decision 15). Agreement with the judge is reported separately.
+- **Sample:** 15 answers from the last tuning run before the freeze, drawn with the decision 15 method:
+  - The eligible answers are the answerable tuning questions whose agent run ended in a validated answer.
+  - Their IDs are sorted, then shuffled with `random.Random(2026)`.
+  - The owner grades in that order until 15 are labelled.
+  - The sample is drawn before any judge output on that run is seen.
+- **Sub-claim IDs:** added to the sample are any of Q009, Q015, Q021, Q033, and Q034 that ended in a validated answer and are not already in it.
+- **Blinding:** all are graded before any judge output on that run is seen.
+**Reporting:** Paired counts each way, with Newcombe hybrid score intervals (decision 22). Every rate is reported with raw counts and a 95% Wilson interval. The verdict uses counts only; intervals are reported only.
+**Limitations:**
+- 9 answerable and 2 unanswerable held-out questions, so no claim of significance is made.
+- One grader.
+- One codebase.
+- The sub-claims and target subset come from failures on the tuning split, so any tuning gain is optimistic. The held-out run is the unbiased check.
+- Hosted generation is not bit-reproducible (decision 21).
+**Amended (2026-12-18), prose refusals and verdict tiers:** Added by the owner before any agent run on the tuning or held-out split. No text above is changed.
+- **Prose refusals in both arms:** the prose-refusal rule applies to both arms when the paired comparison is computed. A prose refusal is never correct in either arm. The RAG baseline is recomputed under this rule from the owner's prose-refusal review. If the review flags none of the RAG answers judged correct, the recomputed baseline equals the stated 5/9.
+- **Verdict tiers as paired gains:** the gain is the agent's judged-correct count minus the RAG arm's, on the 9 held-out answerable questions, both computed under the prose-refusal rule.
+  - **Supported:** a gain of at least 3, and both guards hold.
+  - **Inconclusive:** a gain of 1 or 2, and both guards hold.
+  - **Not supported:** no gain, or either guard fails.
+- **Reporting:** `eval compare-agent` reports both the stated baseline (5/9) and the recomputed baseline.
+- **Q015 sub-claim measure:** for the absence question, report whether `grep` was called and how many times, since no single file holds an absence.
+- **Incorrect guard:** counts the judge label `incorrect` only. Halted runs count as not correct in the primary metric and are reported by reason, but are not added to the guard, so a single failure is never counted twice.
+**Note (2026-12-18), owner-check tool:** The owner check uses `eval agent-grade` rather than the decision 15 calibration tool (`eval calibrate grade`). Decision 26 requires sub-claim additions and a refusal once a judge run on the run exists, and that tool has neither. `eval agent-grade` reuses that tool's sampling function, label format, and display, so the method is unchanged. Agreement with the judge is reported separately for the random 15 and for the sub-claim additions.
+**Revision log (2026-12-18), agent instructions revision 1 of at most 2:** Decided on agent behaviour only, from the tuning run's terminal states and tool-call counts. No agent run had been judged, and no judge output on any agent run had been seen.
+- **Hashes:** `AGENT_INSTRUCTIONS` sha256, revision 0 `c22428b94885ab0311ad8b73909d56a4eab10d32be0d781a92bf800cf5915241`, revision 1 `90aa0414d1c50d0c0b3978f7e7908d9b455ffd376877d638241e74b10438f59e`.
+- **Prompting result:** tuning run `20261218T223927Z-agent-84bea33` (revision 0; results committed in `32881b0`; not judged), aggregates and IDs only:
+  - 42 questions: 29 validated answers, 10 abstentions, 3 halted.
+  - Halted by reason: `validation_failed_twice` 3 (Q011, Q027, Q031); no other reason; 0 `api_error`.
+  - 31 of 42 questions ended after a single `semantic_search`.
+  - `grep` was called on 1 question (Q053, unanswerable); `read_file` on 6.
+  - Q015 abstained without calling `grep`. Q021, Q033, and Q034 never called `read_file`.
+  - Total cost $0.1180.
+- **Diff:** one paragraph inserted between the tool descriptions and "Rules:"; nothing else in the instructions changed.
+
+```diff
+ You answer questions about the source code and documentation of an ecommerce API. You investigate the codebase with tools: semantic_search returns chunks of code and documentation, each with a file path and a line range; grep finds the lines that contain a literal string; read_file returns numbered lines of a file. You end your work by calling propose_answer or abstain.
+ 
++Investigation strategy: before proposing an answer, check that the lines you will cite contain everything the answer depends on. If the answer depends on a name defined elsewhere, such as a constant, mapping, enum, class or function, use grep to find where it is defined and read_file to read the definition. If the question asks whether something ever happens or exists, search the corpus with grep before concluding; an absence can only be concluded after a search finds nothing. Abstain only after these checks.
++
+ Rules:
+```
+**Revision log (2026-12-18), agent instructions revision 2 of 2:** The final revision allowed; no further change to the agent instructions is permitted before the freeze (decision 27). Decided on agent behaviour only, from the tuning run's terminal states, tool-call counts, and validator verdict codes, and from the owner-run format diagnostic. No agent run had been judged, and no judge output on any agent run had been seen.
+- **Hashes:** `AGENT_INSTRUCTIONS` sha256, revision 1 `90aa0414d1c50d0c0b3978f7e7908d9b455ffd376877d638241e74b10438f59e`, revision 2 `d774d48fb2e56d5880092fdca33d149542ef9f7d6909dab181189cf9b671e982`.
+- **Prompting result:** tuning run `20261218T232107Z-agent-01402fc` (revision 1; results committed in `f2a4793`; not judged), aggregates and IDs only, compared with revision 0:
+  - 42 questions: 25 validated answers, 7 abstentions, 10 halted.
+  - Halted by reason: `validation_failed_twice` 10 (Q002, Q003, Q004, Q009, Q012, Q017, Q018, Q023, Q033, Q036); no other reason; 0 `api_error`.
+  - Investigation increased: `grep` was called on 12 questions (revision 0: 1), `read_file` on 14 (revision 0: 6), and 22 of 42 questions ended after a single `semantic_search` (revision 0: 31).
+  - Validator verdict codes: 25 `format`, 1 `not_read`. The owner-run diagnostic re-ran the four format checks (bad list item, missing content, bad range, mismatch) on the recorded `propose_answer` arguments: all 25 `format` failures were a mismatch between the bracketed citations in the answer text and the citations list. No other check failed and none were unexplained.
+  - Q015 failed validation with `not_read`, then passed on its next proposal.
+  - Correct abstentions on unanswerable questions: 5/6.
+  - Total cost $0.1710.
+- **Diff:** one sentence pair appended to rule 2; nothing else in the instructions changed. It names no question IDs, files, or code identifiers.
+
+```diff
+-2. Cite every factual claim with the chunk or lines that support it, in the form [path:start-end], using a path and a line range exactly as semantic_search or read_file returned them. Cite only evidence you used. Pass the same citations, without brackets, as the citations argument of propose_answer.
++2. Cite every factual claim with the chunk or lines that support it, in the form [path:start-end], using a path and a line range exactly as semantic_search or read_file returned them. Cite only evidence you used. Pass the same citations, without brackets, as the citations argument of propose_answer. The citations list must contain exactly the same citations as the bracketed citations in the answer text, with identical paths and line ranges: every [path:start-end] in the answer appears in the list, and every entry in the list appears in the answer. Write the answer first, then copy each bracketed citation from it into the list.
+```
+**Status:** accepted
+
+## 27. Frozen v2.0 agent configuration
+**Decision:** Frozen on 2026-12-18, before any agent run on the held-out split. Decided on agent behaviour only: terminal states, tool-call counts, and validator verdict codes from the tuning runs. No agent run has been judged, and no judge output on any agent run has been seen. The v2.0 held-out run uses this configuration and no other.
+- **Agent instructions:** revision 2 of 2 (decision 26 revision log), `AGENT_INSTRUCTIONS` in `src/cite_and_seek/agent/loop.py`, sha256 `d774d48fb2e56d5880092fdca33d149542ef9f7d6909dab181189cf9b671e982`. The rules restate the v02 rules for tools (v02 `SYSTEM_PROMPT` sha256 `1a906f90db28017675ffb9fca40aeea6e205831c4f62e991b300089b62346f5e`). Tool schemas sha256 `3c76bc7be9c91beea2de8f773c0f986628ac972e4d0c05bc8edd9a5821ba01f9`.
+- **Model:** OpenAI `gpt-5.4-mini-2026-03-17` through the Responses API (decision 21). Temperature 0, reasoning effort `none`, `max_output_tokens` 4096, `truncation` `disabled`, `store` false, SDK `openai==3.60.0`. `tool_choice` `required`, `parallel_tool_calls` false, final turn form `allowed_tools`.
+- **Tools:** `semantic_search`, `grep`, `read_file`, `propose_answer`, `abstain`. `semantic_search` uses the frozen v1.0 retrieval (decision 25: `all-MiniLM-L6-v2`, about 200-token chunks, numpy brute-force cosine) with k = 5. `grep` is case-insensitive literal search, with at most 20 hits and a 200-character pattern cap. `read_file` returns at most 200 lines per call. The policy halts after 3 refusals. The embedding model loads offline (`HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`).
+- **Budget:** 8 counted tool calls per question (investigation tools and refused calls count; `propose_answer` and `abstain` do not), then one final turn restricted to `propose_answer` or `abstain`. At most 2 failed validations per question. $0.50 per question, a $25 run limit checked before any question, and 120 s of wall clock per question.
+- **Judge:** `gemini-3.6-flash`, temperature 0, `JUDGE_SYSTEM_PROMPT` sha256 `d58bd6787a57e92db50e6c362c1a0901d65833012f003b076d01a6b111ab34d8` (decision 14), with a $20 judge cost limit. It is the same judge as the RAG arm (decision 25).
+- **Code:** the commit that records this decision. Its agent code is unchanged since `f0ccee1` (revision 2). Every held-out run records its commit and refuses to run on a dirty tree.
+- **Final tuning run:** `20261218T233924Z-agent-f0ccee1` (results in `4c6cfa3`, not judged). It is the last tuning run before the freeze, so decision 26's sub-claim assessment and owner-check sample use it.
+
+**Rationale:** Revision 2 removed every halt (10 to 0; 0 validation failures, against revision 1's 25 `format` failures, all mismatches) and kept revision 1's investigation: `grep` on 12 questions and `read_file` on 13 (revision 1: 12 and 14). Revision 0 was rejected because 31 of 42 questions ended after a single `semantic_search`, so it would barely differ from one-shot RAG and would not test agentic retrieval.
+
+| Tuning split, 42 questions | Revision 0 | Revision 1 | Revision 2 |
+|---|---|---|---|
+| Validated / abstained / halted | 29 / 10 / 3 | 25 / 7 / 10 | 35 / 7 / 0 |
+| Ended after a single `semantic_search` | 31 | 22 | 25 |
+| Questions calling `grep` / `read_file` | 1 / 6 | 12 / 14 | 12 / 13 |
+| Correct abstentions (unanswerable) | 6/6 | 5/6 | 4/6 |
+| Total cost | $0.1180 | $0.1710 | $0.1467 |
+
+**Named risk:** correct abstentions on unanswerable tuning questions fell 6/6, 5/6, 4/6 across revisions 0, 1, and 2. Q050 was missed from revision 1, and Q047 also from revision 2. The premortem (`docs/packet/06-premortem.md`) predicted this failure: extra searching leads the agent to answer questions it should abstain on. Two tuning questions are within the decision 24 noise floor, and Q050 flipped there with no prompt change. The trend is still recorded, not explained away. Decision 26's held-out guard decides whether it matters: correct abstentions must not fall below 1/2.
+**Noted:**
+- Q021 never called `read_file` in any revision, so the tuning runs give no `read_file` evidence for it under sub-claim (a).
+- Q015 abstained in revision 2 after 1 `grep` call. Under decision 26 it has no owner label and counts as not recovered.
+
+**Held-out run:** the held-out split (decision 17) runs exactly once with this configuration, with `--final`, never repeated. An `api_error` halt is remedied only by regenerating those question IDs alone with identical configuration (decision 26). A judge error is remedied only by re-judging `judge_error` answers alone with the same judge (decision 24 amendment). Neither counts as a second run. Nothing changes after the held-out results are seen: no instruction, setting, limit, or code change, and no rerun. Before the run, the owner runs the leakage check (decision 1, 2026-12-18 amendment).
+**Limitations:** the same as decision 26. 9 answerable and 2 unanswerable held-out questions, one grader, and one codebase. Hosted generation is not bit-reproducible (decision 21). The revisions were chosen on tuning-split behaviour, so tuning results are optimistic.
+**Amended (2026-12-18), held-out gate:** The `--final` refusal in `eval run --system agent` (`agent_run.py`, written before the freeze) is replaced by a once-only check, after the freeze and before any held-out agent run or output. The agent's code, instructions (sha256 `d774d48fb2e56d5880092fdca33d149542ef9f7d6909dab181189cf9b671e982`), settings, limits, retrieval, and judge are unchanged. The held-out run records the commit of that change, and on that commit `git diff 1c7b510` touches only `src/cite_and_seek/eval/agent_run.py` and its tests, apart from committed results and docs.
+**Status:** accepted
+
 ## Leakage controls
 Each control lists its status and the point where it is implemented.
 
@@ -276,7 +427,7 @@ Each control lists its status and the point where it is implemented.
 | L3 | Leave-one-out incident scoring per decision 11. | v0.2 | accepted |
 | L4 | After the strip script runs, add a Read deny on `/evaluation/synthetic_incidents/**` in the same commit. | Commit A | accepted |
 | L5 | Read and Edit deny on `/evaluation/README.md`. The owner fixes its counts by hand. | Commit 0 | accepted |
-| L6 | Deny rules block `git show`, `git cat-file`, and `git grep`. Golden and incident originals are never accessed through scripts, git, or any other route except the v0.2 grader and the Commit A strip script. | Commit 0 | accepted |
+| L6 | Deny rules block `git show`, `git cat-file`, and `git grep`. Golden and incident originals are never accessed through scripts, git, or any other route except the v0.2 grader, the Commit A strip script, and the owner-run leakage check (decision 1, 2026-12-18 amendment). | Commit 0 | accepted |
 | L7 | Grader terminal output shows aggregates and question IDs only; per-question detail goes to `reports/`, which is gitignored. | v0.2 | accepted |
 | L8 | The pipeline interface accepts `question: str` only. | Commit E / v0.2 | accepted |
 | L9 | Few-shot examples in any prompt come only from the dev set. | generation | accepted |

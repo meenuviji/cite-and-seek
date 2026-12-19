@@ -1,4 +1,4 @@
-"""Command-line interface: search (retrieval only) and ask (retrieval plus generation)."""
+"""Command-line interface: search (retrieval only), ask (retrieval plus generation), eval, and agent."""
 
 import argparse
 import sys
@@ -144,6 +144,9 @@ def main() -> None:
     add_generator_argument(split_commands["run"])
     add_prompt_argument(split_commands["run"], f"generation prompt (default {DEFAULT_PROMPT}); "
                                                "v03-relaxed is the decision 24 variant, stage 'relaxed'")
+    split_commands["run"].add_argument("--system", choices=("rag", "agent"), default="rag",
+                                       help="rag (default) or agent: the v2.0 agent (decision 26; "
+                                            "stage 'agent'; tuning split until the freeze)")
     split_commands["run"].add_argument("--noise-control", action="store_true",
                                        help="rerun the v02 prompt as decision 24's noise control "
                                             "(stage 'noise'; not judged)")
@@ -178,13 +181,34 @@ def main() -> None:
     owner_grade.add_argument("--run", dest="variant_run", required=True, help="variant run_id")
     owner_grade.add_argument("--baseline", dest="baseline_run", required=True,
                              help="baseline run_id (the official v0.2 run)")
+    agent_grade = eval_commands.add_parser(
+        "agent-grade", help="decision 26 owner check on an agent tuning run, blind to the judge "
+                            "(prints golden content)")
+    agent_grade.add_argument("--run", dest="agent_run", required=True, help="agent tuning run_id")
+    prose = eval_commands.add_parser(
+        "prose-review", help="owner's blind prose-refusal review of both arms' held-out answers "
+                             "(decision 26; prints golden questions)")
+    prose.add_argument("--rag", dest="rag_run", required=True, help="frozen RAG v1.0 held-out run_id")
+    prose.add_argument("--agent", dest="agent_run", required=True, help="agent held-out run_id")
+    compare = eval_commands.add_parser(
+        "compare-agent", help="apply decision 26 to an agent run against frozen RAG v1.0 (counts and IDs only)")
+    for flag, help_text in (("--baseline", "frozen v1.0 RAG run_id, same split"), ("--baseline-judge", "its judge run_id"),
+                            ("--variant", "agent run_id"), ("--variant-judge", "its judge run_id")):
+        compare.add_argument(flag, required=True, help=help_text)
+    compare.add_argument("--tuning-agent", help="held-out mode only: the final tuning agent run, for sub-claims")
     d24 = eval_commands.add_parser("decision24", help="apply decision 24's keep rule (counts and IDs only)")
     for flag, help_text in (("--baseline", "official v0.2 run_id"), ("--baseline-judge", "its judge run_id"),
                             ("--variant", "v03-relaxed run_id"), ("--variant-judge", "its judge run_id"),
                             ("--noise", "noise-control run_id")):
         d24.add_argument(flag, required=True, help=help_text)
+    # Imported here: the agent's tools import build_retriever and DEFAULT_K from this module.
+    from cite_and_seek.agent import cli as agent_cli
+
+    agent_cli.add_parser(commands)
     args = parser.parse_args()
-    if args.command == "eval":
+    if args.command == "agent":
+        agent_cli.run(args)
+    elif args.command == "eval":
         from cite_and_seek.eval.runinfo import DirtyTreeError
 
         try:
@@ -212,12 +236,25 @@ def run_eval(args: argparse.Namespace) -> None:
             ("--final", args.final), ("--closed-book", args.closed_book),
             ("--closed-book-knowledge", args.closed_book_knowledge), ("--noise-control", args.noise_control),
             ("--prompt", args.prompt_name != DEFAULT_PROMPT), ("--generator", args.generator != DEFAULT_GENERATOR),
+            ("--system", args.system != "rag"),
         ) if set_]
         if others:
             sys.exit(f"--regenerate-errors takes its configuration from the run; remove {others}")
         from cite_and_seek.eval.run_stage import regenerate_errors
 
         regenerate_errors(args.regenerate_errors)
+    elif args.eval_command == "run" and args.system == "agent":
+        # The agent arm has one configuration (decision 26); no RAG variant flag applies.
+        others = [flag for flag, set_ in (
+            ("--closed-book", args.closed_book), ("--closed-book-knowledge", args.closed_book_knowledge),
+            ("--noise-control", args.noise_control), ("--prompt", args.prompt_name != DEFAULT_PROMPT),
+            ("--generator", args.generator != DEFAULT_GENERATOR),
+        ) if set_]
+        if others:
+            sys.exit(f"--system agent takes no RAG variant flags; remove {others}")
+        from cite_and_seek.eval.agent_run import run_agent
+
+        run_agent(args.final)
     elif args.eval_command == "run":
         from cite_and_seek.eval.run_stage import run_generation
 
@@ -247,6 +284,18 @@ def run_eval(args: argparse.Namespace) -> None:
         from cite_and_seek.eval.owner_grade import run_owner_grade
 
         run_owner_grade(args.variant_run, args.baseline_run)
+    elif args.eval_command == "agent-grade":
+        from cite_and_seek.eval.agent_grade import run_agent_grade
+
+        run_agent_grade(args.agent_run)
+    elif args.eval_command == "prose-review":
+        from cite_and_seek.eval.prose_review import run_prose_review
+
+        run_prose_review(args.rag_run, args.agent_run)
+    elif args.eval_command == "compare-agent":
+        from cite_and_seek.eval.compare_agent import run_compare_agent
+
+        run_compare_agent(args.baseline, args.baseline_judge, args.variant, args.variant_judge, args.tuning_agent)
     elif args.eval_command == "decision24":
         from cite_and_seek.eval.decision24 import run_decision24
 
