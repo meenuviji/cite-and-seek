@@ -1,0 +1,496 @@
+{
+  "run_id": "20261219T004121Z-compareagent-77c024a",
+  "stage": "compareagent",
+  "git_commit": "77c024a9380af9fa2eb3c6bb669230eeba3eff12",
+  "inputs": {
+    "baseline": "20261218T170543Z-run-b3194e0",
+    "baseline_judge": "20261218T194058Z-judge-b3194e0",
+    "variant": "20261219T002209Z-agent-ab1b8f3",
+    "variant_judge": "20261219T004056Z-judge-77c024a",
+    "tuning_agent": "20261218T233924Z-agent-f0ccee1"
+  },
+  "rule": {
+    "subclaim_a": {
+      "Q009": "app/services/order_service.py",
+      "Q033": "app/services/order_service.py",
+      "Q034": "app/services/order_service.py",
+      "Q021": "app/auth_utils.py"
+    },
+    "subclaim_b": "Q015",
+    "halt_reasons_against": [
+      "budget",
+      "no_tool_call",
+      "policy_refusals",
+      "validation_failed_twice",
+      "wallclock"
+    ],
+    "n_answerable": 9,
+    "baseline_correct": [
+      5,
+      9,
+      [
+        "Q014",
+        "Q025",
+        "Q026",
+        "Q030",
+        "Q045"
+      ]
+    ],
+    "incorrect_max_rise": 1,
+    "baseline_incorrect": [
+      2,
+      9,
+      [
+        "Q005",
+        "Q006"
+      ]
+    ],
+    "incorrect_limit": [
+      3,
+      9
+    ],
+    "abstention_max_fall": 1,
+    "baseline_correct_abstention": [
+      2,
+      2
+    ],
+    "abstention_floor": [
+      1,
+      2
+    ],
+    "supported_min_gain": 3,
+    "inconclusive_gains": [
+      1,
+      2
+    ],
+    "noise_floor": "In decision 24's noise control, one rerun of the unchanged v02 prompt flipped rule-based outcomes on 4 tuning questions. Held-out differences of 1 to 2 questions are therefore within noise and are reported as such.",
+    "pinned_text_sha256": "c38ebfbb500e9c0828c06f3ee5196d3d600d5ec351f82f365d9cd6882956bb11"
+  },
+  "split": "held_out",
+  "verdict": "supported",
+  "gain": {
+    "agent_correct": 8,
+    "rag_correct_recomputed": 5,
+    "gain": 3,
+    "tiers": {
+      "supported": ">= 3 with both guards",
+      "inconclusive": "[1, 2] with both guards",
+      "not_supported": "no gain, or a guard fails"
+    }
+  },
+  "baseline": {
+    "stated": {
+      "correct": 5,
+      "n": 9,
+      "ids": [
+        "Q014",
+        "Q025",
+        "Q026",
+        "Q030",
+        "Q045"
+      ]
+    },
+    "computed_from_judge": {
+      "correct": 5,
+      "n": 9,
+      "ids": [
+        "Q014",
+        "Q025",
+        "Q026",
+        "Q030",
+        "Q045"
+      ]
+    },
+    "recomputed_under_prose_rule": {
+      "correct": 5,
+      "n": 9,
+      "ids": [
+        "Q014",
+        "Q025",
+        "Q026",
+        "Q030",
+        "Q045"
+      ],
+      "prose_refusals_removed": []
+    }
+  },
+  "guards": {
+    "incorrect": {
+      "count": 0,
+      "n": 9,
+      "threshold": "<= 3",
+      "passed": true,
+      "ids": [],
+      "rule": "judge label incorrect only; halted runs are not added (2026-12-18 amendment)"
+    },
+    "correct_abstention": {
+      "count": 2,
+      "n": 2,
+      "threshold": ">= 1",
+      "passed": true,
+      "rule": "abstain() only; a halted run is not a correct abstention"
+    }
+  },
+  "rates": {
+    "agent_correct": {
+      "count": 8,
+      "n": 9,
+      "rate": 0.8888888888888888,
+      "ci95": [
+        0.5650002944233439,
+        0.9801091123614551
+      ],
+      "interval": "wilson"
+    },
+    "rag_correct": {
+      "count": 5,
+      "n": 9,
+      "rate": 0.5555555555555556,
+      "ci95": [
+        0.26665129349549305,
+        0.8112214789023355
+      ],
+      "interval": "wilson"
+    },
+    "agent_incorrect": {
+      "count": 0,
+      "n": 9,
+      "rate": 0.0,
+      "ci95": [
+        0.0,
+        0.2991450484195441
+      ],
+      "interval": "wilson"
+    },
+    "rag_incorrect": {
+      "count": 2,
+      "n": 9,
+      "rate": 0.2222222222222222,
+      "ci95": [
+        0.06322510711784671,
+        0.5474110308930111
+      ],
+      "interval": "wilson"
+    },
+    "agent_correct_abstention": {
+      "count": 2,
+      "n": 2,
+      "rate": 1.0,
+      "ci95": [
+        0.34238022750665303,
+        1.0
+      ],
+      "interval": "wilson"
+    },
+    "rag_correct_abstention": {
+      "count": 2,
+      "n": 2,
+      "rate": 1.0,
+      "ci95": [
+        0.34238022750665303,
+        1.0
+      ],
+      "interval": "wilson"
+    }
+  },
+  "paired": {
+    "correct_agent_minus_rag": {
+      "first_only_ids": [
+        "Q005",
+        "Q006",
+        "Q028"
+      ],
+      "second_only_ids": [],
+      "difference": {
+        "n": 9,
+        "difference": 0.33333333333333326,
+        "ci95": [
+          -0.0712929089768563,
+          0.6328384955243445
+        ],
+        "counts": {
+          "both": 5,
+          "only_first": 3,
+          "only_second": 0,
+          "neither": 1
+        },
+        "interval": "newcombe_paired_score"
+      }
+    },
+    "incorrect_agent_minus_rag": {
+      "first_only_ids": [],
+      "second_only_ids": [
+        "Q005",
+        "Q006"
+      ],
+      "difference": {
+        "n": 9,
+        "difference": -0.2222222222222222,
+        "ci95": [
+          -0.5474110308930111,
+          0.11655180660148412
+        ],
+        "counts": {
+          "both": 0,
+          "only_first": 0,
+          "only_second": 2,
+          "neither": 7
+        },
+        "interval": "newcombe_paired_score"
+      }
+    }
+  },
+  "agent_outcomes_answerable": {
+    "abstained": [
+      "Q024"
+    ],
+    "correct": [
+      "Q005",
+      "Q006",
+      "Q014",
+      "Q025",
+      "Q026",
+      "Q028",
+      "Q030",
+      "Q045"
+    ]
+  },
+  "false_abstentions_and_prose_refusals": {
+    "agent_false_abstention": [
+      "Q024"
+    ],
+    "rag_false_abstention": [
+      "Q024"
+    ],
+    "prose_refusals": {
+      "agent": [],
+      "rag": [
+        "Q006",
+        "Q028"
+      ],
+      "agent_count": 0,
+      "rag_count": 2
+    }
+  },
+  "halted": {
+    "by_reason": {},
+    "count": 0,
+    "api_error_regenerated_ids": [],
+    "api_error_regenerated_count": 0
+  },
+  "cost_usd": {
+    "agent": {
+      "total": 0.038392,
+      "per_question": 0.00349,
+      "per_correct_answer": 0.004799
+    },
+    "rag": {
+      "total": 0.011117,
+      "per_question": 0.001011,
+      "per_correct_answer": 0.002223
+    }
+  },
+  "latency_s": {
+    "agent": {
+      "mean": 3.0805454545454545,
+      "median": 2.781,
+      "p90": 4.446,
+      "per_correct_answer": 4.23575,
+      "scope": "run_question wall clock per question: model calls, tools, and backoff"
+    },
+    "rag": {
+      "mean": 1.4535232690025375,
+      "median": 1.4907714169821702,
+      "p90": 1.8138246670132503,
+      "per_correct_answer": 3.197751,
+      "scope": "generation call only, per question"
+    }
+  },
+  "steps": {
+    "mean": 2.909090909090909,
+    "median": 3,
+    "p90": 4,
+    "by_question": {
+      "Q005": 3,
+      "Q006": 3,
+      "Q014": 2,
+      "Q024": 2,
+      "Q025": 4,
+      "Q026": 2,
+      "Q028": 3,
+      "Q030": 2,
+      "Q045": 3,
+      "Q049": 5,
+      "Q052": 3
+    }
+  },
+  "tool_choice": {
+    "tools": [
+      "abstain",
+      "grep",
+      "propose_answer",
+      "read_file",
+      "semantic_search"
+    ],
+    "by_question": {
+      "Q005": {
+        "abstain": 0,
+        "grep": 0,
+        "propose_answer": 1,
+        "read_file": 0,
+        "semantic_search": 2
+      },
+      "Q006": {
+        "abstain": 0,
+        "grep": 0,
+        "propose_answer": 1,
+        "read_file": 0,
+        "semantic_search": 2
+      },
+      "Q014": {
+        "abstain": 0,
+        "grep": 0,
+        "propose_answer": 1,
+        "read_file": 0,
+        "semantic_search": 1
+      },
+      "Q024": {
+        "abstain": 1,
+        "grep": 0,
+        "propose_answer": 0,
+        "read_file": 0,
+        "semantic_search": 1
+      },
+      "Q025": {
+        "abstain": 0,
+        "grep": 1,
+        "propose_answer": 1,
+        "read_file": 1,
+        "semantic_search": 1
+      },
+      "Q026": {
+        "abstain": 0,
+        "grep": 0,
+        "propose_answer": 1,
+        "read_file": 0,
+        "semantic_search": 1
+      },
+      "Q028": {
+        "abstain": 0,
+        "grep": 0,
+        "propose_answer": 1,
+        "read_file": 1,
+        "semantic_search": 1
+      },
+      "Q030": {
+        "abstain": 0,
+        "grep": 0,
+        "propose_answer": 1,
+        "read_file": 0,
+        "semantic_search": 1
+      },
+      "Q045": {
+        "abstain": 0,
+        "grep": 0,
+        "propose_answer": 1,
+        "read_file": 1,
+        "semantic_search": 1
+      },
+      "Q049": {
+        "abstain": 1,
+        "grep": 3,
+        "propose_answer": 0,
+        "read_file": 0,
+        "semantic_search": 1
+      },
+      "Q052": {
+        "abstain": 1,
+        "grep": 1,
+        "propose_answer": 0,
+        "read_file": 0,
+        "semantic_search": 1
+      }
+    },
+    "totals": {
+      "abstain": 3,
+      "grep": 5,
+      "propose_answer": 8,
+      "read_file": 3,
+      "semantic_search": 13
+    }
+  },
+  "citation_validity_ledger_verified": {
+    "count": 18,
+    "n": 18,
+    "rate": 1.0,
+    "ci95": [
+      0.8241207763533425,
+      1.0
+    ],
+    "interval": "wilson",
+    "method": "validator: each citation inside a ledger read range"
+  },
+  "subclaims": {
+    "source_run_id": "20261218T233924Z-agent-f0ccee1",
+    "owner_check_complete": true,
+    "label": "optimistic: these IDs come from tuning failures (decision 26)",
+    "by_id": {
+      "Q009": {
+        "claim": "a",
+        "deciding_file": "app/services/order_service.py",
+        "state": "answered",
+        "halt_reason": null,
+        "owner_label": "correct",
+        "recovered": true,
+        "read_file_on_deciding_file": true,
+        "grep_hit_in_deciding_file": true,
+        "search_chunk_from_deciding_file": true
+      },
+      "Q021": {
+        "claim": "a",
+        "deciding_file": "app/auth_utils.py",
+        "state": "answered",
+        "halt_reason": null,
+        "owner_label": "correct",
+        "recovered": true,
+        "read_file_on_deciding_file": false,
+        "grep_hit_in_deciding_file": false,
+        "search_chunk_from_deciding_file": true
+      },
+      "Q033": {
+        "claim": "a",
+        "deciding_file": "app/services/order_service.py",
+        "state": "answered",
+        "halt_reason": null,
+        "owner_label": "correct",
+        "recovered": true,
+        "read_file_on_deciding_file": true,
+        "grep_hit_in_deciding_file": true,
+        "search_chunk_from_deciding_file": true
+      },
+      "Q034": {
+        "claim": "a",
+        "deciding_file": "app/services/order_service.py",
+        "state": "answered",
+        "halt_reason": null,
+        "owner_label": "correct",
+        "recovered": true,
+        "read_file_on_deciding_file": true,
+        "grep_hit_in_deciding_file": false,
+        "search_chunk_from_deciding_file": true
+      },
+      "Q015": {
+        "claim": "b",
+        "deciding_file": null,
+        "state": "abstained",
+        "halt_reason": null,
+        "owner_label": null,
+        "recovered": false,
+        "grep_called": true,
+        "grep_calls": 1
+      }
+    }
+  },
+  "owner_agreement": null,
+  "noise_floor": "In decision 24's noise control, one rerun of the unchanged v02 prompt flipped rule-based outcomes on 4 tuning questions. Held-out differences of 1 to 2 questions are therefore within noise and are reported as such."
+}
