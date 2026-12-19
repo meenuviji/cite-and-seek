@@ -15,7 +15,9 @@ Terminal states map onto that shape as the owner decided (decision 26, plan ques
   judge request. Only `api_error` halts are infrastructure errors (`errors.ids`), remedied by
   regenerating those IDs alone; every other halt is an agent outcome.
 
-The held-out run waits for the freeze (decision 27): `--final` is refused here.
+The held-out run happens once (decision 27 and its held-out gate amendment): `--final` loads the held-out
+split and is refused if any agent run on the held-out split already exists, finished (an agent results file
+with split held_out) or started (a held-out marker in its reports folder, written before the first question).
 """
 
 import hashlib
@@ -51,8 +53,23 @@ STAGE = "agent"
 FINAL_TURN_FORM = "allowed_tools"  # verified 2026-12-18 (contract section 1)
 # RAG-only generation fields that do not describe the agent arm.
 RAG_ONLY_FIELDS = ("system_prompt_name", "system_prompt_sha256", "cost_limit_usd")
-REFUSED_FINAL = ("refusing to run: the agent's held-out run waits for the freeze (decision 27); "
-                 "run the tuning split")
+HELD_OUT_MARKER = "held_out"  # empty file in reports/runs/<run_id>/, written before the first question
+REFUSED_FINAL = ("refusing to run: the agent's held-out run happens once (decision 27), "
+                 "and a held-out agent run already exists: {}")
+
+
+def held_out_agent_runs() -> list[str]:
+    """Agent runs on the held-out split, finished or started (decision 27 held-out gate amendment)."""
+    found = set()
+    for path in sorted(RESULTS_DIR.glob("*.json")):
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if isinstance(payload, dict) and payload.get("stage") == STAGE and payload.get("split") == "held_out":
+            found.add(path.stem)
+    found.update(marker.parent.name for marker in REPORTS_DIR.glob(f"*/{HELD_OUT_MARKER}"))
+    return sorted(found)
 
 
 def make_model():
@@ -157,10 +174,10 @@ def run_one(q, model, retriever, detail_dir: Path, trace_rel: str | None = None)
 
 
 def run_agent(final: bool) -> None:
-    if final:
-        sys.exit(REFUSED_FINAL)
     require_clean_tree()
-    questions = load_golden(final=False)
+    if final and (existing := held_out_agent_runs()):
+        sys.exit(REFUSED_FINAL.format(existing))
+    questions = load_golden(final=final)
     try:
         check_run_limit(len(questions))  # before any API call
     except RunCostLimitError as error:
@@ -176,6 +193,8 @@ def run_agent(final: bool) -> None:
     run_id = new_run_id(STAGE)
     detail_dir = REPORTS_DIR / run_id
     detail_dir.mkdir(parents=True, exist_ok=True)
+    if final:
+        (detail_dir / HELD_OUT_MARKER).touch()
 
     rows = []
     with (detail_dir / "answers.jsonl").open("w", encoding="utf-8") as handle:
@@ -191,7 +210,7 @@ def run_agent(final: bool) -> None:
 
     generation["response_models"] = sorted({m for r in rows for m in r["response_models"]})
     price = PRICE_PER_MTOK["openai"]
-    payload = {"run_id": run_id, "stage": STAGE, "split": "tuning",
+    payload = {"run_id": run_id, "stage": STAGE, "split": "held_out" if final else "tuning",
                "config": run_config(generation=generation, price_per_mtok_usd=price, **extra),
                **summarize(rows)}
     path = write_results(run_id, payload)

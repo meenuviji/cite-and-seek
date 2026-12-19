@@ -74,13 +74,15 @@ class DispatchModel:
 def agent(tmp_path, monkeypatch):
     corpus = build_project(tmp_path)
     reports = tmp_path / "reports" / "runs"
-    state = SimpleNamespace(reports=reports, written={}, model=DispatchModel(scripts()), golden=list(GOLDEN),
-                            calls=[], corpus=corpus)
+    results = tmp_path / "agent_run_results"  # its own folder: other fixtures create tmp_path/results
+    results.mkdir()
+    state = SimpleNamespace(reports=reports, results=results, written={}, model=DispatchModel(scripts()),
+                            golden=list(GOLDEN), calls=[], corpus=corpus, final_loaded=[])
     for name, value in {
-        "CORPUS_ROOT": corpus, "REPORTS_DIR": reports,
+        "CORPUS_ROOT": corpus, "REPORTS_DIR": reports, "RESULTS_DIR": results,
         "require_clean_tree": lambda: state.calls.append("clean") or "abc",
         "require_env_key": lambda name: state.calls.append(name),
-        "load_golden": lambda final=False: state.golden,
+        "load_golden": lambda final=False: state.final_loaded.append(final) or state.golden,
         "make_model": lambda: state.calls.append("model") or state.model,
         "make_retriever": lambda root: FakeRetriever(),
         "run_config": lambda generation=None, **extra: {"generation": generation, **extra},
@@ -223,10 +225,41 @@ def test_refuses_on_a_dirty_tree_before_anything_else(agent, monkeypatch):
     assert agent.calls == [] and agent.written == {}
 
 
-def test_refuses_the_held_out_split_until_the_freeze(agent):
-    with pytest.raises(SystemExit, match="decision 27"):
+def test_final_runs_the_held_out_split_and_marks_it_before_the_first_question(agent):
+    agent_run.run_agent(final=True)
+    assert agent.final_loaded == [True]
+    assert agent.written["payload"]["split"] == "held_out"
+    assert (agent.reports / "run-agent" / agent_run.HELD_OUT_MARKER).is_file()
+
+
+def test_tuning_run_writes_no_held_out_marker(agent):
+    agent_run.run_agent(final=False)
+    assert agent.final_loaded == [False]
+    assert agent.written["payload"]["split"] == "tuning"
+    assert not (agent.reports / "run-agent" / agent_run.HELD_OUT_MARKER).exists()
+
+
+def test_refuses_a_second_held_out_run_after_a_finished_one(agent):
+    (agent.results / "old-agent.json").write_text(json.dumps({"stage": "agent", "split": "held_out"}))
+    (agent.results / "tuning-agent.json").write_text(json.dumps({"stage": "agent", "split": "tuning"}))
+    (agent.results / "rag-run.json").write_text(json.dumps({"stage": "run", "split": "held_out"}))
+    with pytest.raises(SystemExit, match=r"decision 27.*\['old-agent'\]"):
         agent_run.run_agent(final=True)
-    assert agent.calls == []
+    assert agent.calls == ["clean"] and agent.final_loaded == [] and agent.written == {}
+
+
+def test_refuses_a_second_held_out_run_after_a_started_one(agent):
+    (agent.reports / "started-agent").mkdir(parents=True)
+    (agent.reports / "started-agent" / agent_run.HELD_OUT_MARKER).touch()
+    with pytest.raises(SystemExit, match=r"decision 27.*\['started-agent'\]"):
+        agent_run.run_agent(final=True)
+    assert agent.calls == ["clean"] and agent.final_loaded == [] and agent.written == {}
+
+
+def test_held_out_runs_do_not_block_the_tuning_split(agent):
+    (agent.results / "old-agent.json").write_text(json.dumps({"stage": "agent", "split": "held_out"}))
+    agent_run.run_agent(final=False)
+    assert agent.written["payload"]["split"] == "tuning"
 
 
 # --- the existing judge and calibration read agent runs unchanged ---------------------------
@@ -259,6 +292,14 @@ def test_cli_dispatches_system_agent(monkeypatch):
     monkeypatch.setattr(sys, "argv", ["cite-and-seek", "eval", "run", "--system", "agent"])
     cli.main()
     assert seen == [False]
+
+
+def test_cli_passes_final_to_the_agent_run(monkeypatch):
+    seen = []
+    monkeypatch.setattr(agent_run, "run_agent", seen.append)
+    monkeypatch.setattr(sys, "argv", ["cite-and-seek", "eval", "run", "--system", "agent", "--final"])
+    cli.main()
+    assert seen == [True]
 
 
 @pytest.mark.parametrize("extra", [["--prompt", "v03-relaxed"], ["--noise-control"], ["--closed-book"],
