@@ -210,7 +210,7 @@ These are v2.1 ideas, not commitments:
 
 - **Corpus:** [Franklindot04/ecommerce-api](https://github.com/Franklindot04/ecommerce-api), MIT license.
 - **Implementation:** Claude Code wrote most of it, under my (Meena Periasamy's) review.
-- **My work:** I wrote and verified the golden set, set every rule in the decision log, and did all owner grading.
+- **My work:** I wrote and verified the golden set, decided every rule in the decision log, and did all owner grading.
 - **Sources:** see [`SOURCES.md`](SOURCES.md).
 
 ## Demo
