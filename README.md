@@ -36,6 +36,7 @@ Requirements: Python 3.12 and [uv](https://docs.astral.sh/uv/).
 
 ```bash
 uv sync
+uv run python scripts/fetch_model.py   # once: download all-MiniLM-L6-v2 and check its revision
 ```
 
 API keys go in `.env` at the repository root (gitignored):
