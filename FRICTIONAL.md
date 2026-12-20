@@ -386,7 +386,7 @@ Evidence: Commit `9e77be6`.
 - **What I did:** After run 1, I added the LICENSE, the README headings, ISO dates and retrospective markers, `PREDICTIONS.md` and `VERIFICATION.md`. After run 2, I reformatted `VERIFICATION.md` and `PREDICTIONS.md` into the template fields.
 - **What Claude or another person contributed:** Claude Code found the template fields in the tool's code and drafted the edits from my instructions.
 - **What I understand now / still do not:** Making my work correct and making it checkable by someone else are different jobs: the audit found no errors in my results, but several places where a reader could not verify them, like missing template fields and dates it could not read. I still do not know how much a reviewer weighs these structured fields against the content itself.
-- **Evidence and next step:** Evidence: commits `f8c7c55` (run 1), `4c7fd7d` (run 2) and `919a1a9` (the run-2 fixes, audited by run 3). Next, I commit them after my integrity check, as for every commit. I did not add confidence numbers to PREDICTIONS.md afterwards: my predictions were made without them, and writing numbers now would invent a prediction after seeing the result. Next time I will record a numeric confidence before each run.
+- **Evidence and next step:** Evidence: commits `f8c7c55` (run 1), `4c7fd7d` (run 2) and `919a1a9` (the run-2 fixes, audited by run 3). I did not add confidence numbers to PREDICTIONS.md afterwards: my predictions were made without them, and writing numbers now would invent a prediction after seeing the result. Next time I will record a numeric confidence before each run.
 
 ---
 
