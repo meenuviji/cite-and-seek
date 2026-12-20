@@ -50,8 +50,7 @@ Evidence: From my memory; no artifact.
 - **What I did:** I added a variant that let the model answer from its own knowledge: it got 7 of 36 right, so RAG added 0.44 [0.20, 0.63]. I kept both variants and wrote down what each measures.
 - **What Claude or another person contributed:** Claude pointed this out.
 - **What I understand now / still do not:** An experiment can run successfully and still be designed wrong. I need to know what a metric represents before using it to support a claim.
-- **Evidence:** Decision 22.
-- **Next step:** Before comparing two systems, I need to understand what each system is actually being tested on and what the results represent. I applied this later when defining the agent's evaluation criteria and when reviewing the differences between the RAG and agent results after the external critique.
+- **Evidence and next step:** Evidence: Decision 22. Before comparing two systems, I need to understand what each system is actually being tested on and what the results represent. I applied this later when defining the agent's evaluation criteria and when reviewing the differences between the RAG and agent results after the external critique.
 
 ### 5. False positives from the secret scanner (2026-12-10) — retrospective, written 2026-12-20
 
@@ -138,8 +137,7 @@ Evidence: Decision 26, `docs/RESULTS-v1.0.md`.
 - **What I did:** I decided not to throw away the RAG system: I froze it as v1.0 and used it as the baseline for a new evidence-gated investigation agent. I considered LangGraph, an MCP server and a grep-only agent, and decided against them to keep the implementation testable and the comparison with RAG clear.
 - **What Claude or another person contributed:** Claude helped me map the gaps.
 - **What I understand now / still do not:** This gave me a clearer research question: does letting the model investigate help it answer questions that single-pass retrieval cannot?
-- **Evidence:** `docs/packet/06-premortem.md`; commits `29da311`, `84c18bb`, `cf1e581`.
-- **Next step:** Before starting the agent implementation, I decided to write down how I expected the agent to fail. I then defined the agent's contract and created failing tests before asking Claude to implement it. I wanted to have clear expectations of the system before building it rather than deciding what was acceptable after seeing the implementation.
+- **Evidence and next step:** Evidence: `docs/packet/06-premortem.md`; commits `29da311`, `84c18bb`, `cf1e581`. Before starting the agent implementation, I decided to write down how I expected the agent to fail. I then defined the agent's contract and created failing tests before asking Claude to implement it. I wanted to have clear expectations of the system before building it rather than deciding what was acceptable after seeing the implementation.
 
 ### 13. Writing the premortem before building the agent (2026-12-17) — retrospective, written 2026-12-20
 
@@ -343,8 +341,7 @@ Evidence: Commit `5007210`.
 - **What I did:** I exited Claude Code and restarted the session. It started working again, and I was able to continue.
 - **What Claude or another person contributed:** I handled this issue myself by restarting the session.
 - **What I understand now / still do not understand:** Sometimes the tools I depend on can stop working for reasons that have nothing to do with my code. I still do not know exactly what caused the 403 error, but restarting the session resolved it.
-- **Next step:** I want to commit my work regularly after reviewing the changes and running the required checks. If Claude Code stops working again, I should still be able to continue editing the files manually and using Git without depending on the AI session.
-- **Evidence:** From my memory, December 19, 2026; no separate artifact.
+- **Evidence and next step:** Evidence: from my memory, December 19, 2026; no separate artifact. I want to commit my work regularly after reviewing the changes and running the required checks. If Claude Code stops working again, I should still be able to continue editing the files manually and using Git without depending on the AI session.
 
 ### 33. Deciding not to change the agent after the held-out run (2026-12-19) — retrospective, written 2026-12-20
 
@@ -381,6 +378,15 @@ Evidence: Commits `f46e4d4`, `6969010`, `STRANGER-RUN.md`.
 The packet drafts said the integrity and leakage checks were "not recorded", because nothing in the repository showed them. I recorded them as my own observations. The test count had changed from 477 to 496 with the new link-check test; I updated it in the README and the artifact document, but kept 477 in the fresh-clone and stranger-run evidence, because that was the count when those runs happened. I also corrected the README from "before every push" to "before every commit", which is what I actually did.
 
 Evidence: Commit `9e77be6`.
+
+### 38. Two runs of the Frictional audit (2026-12-20)
+
+- **Tried / expected:** I ran the Frictional audit tool on this repository, twice.
+- **What happened:** Run 1, on `f8c7c55`, flagged a missing LICENSE and three entries with blank rubric rows, and found no retrospective markers. Run 2, on `4c7fd7d`, found those fixes and flagged the template fields of `VERIFICATION.md` and `PREDICTIONS.md`. The tool cannot score Y1, Y3, Y6 and Y7, because they need course data, and I skipped `--run` because Docker is not set up.
+- **What I did:** After run 1, I added the LICENSE, the README headings, ISO dates and retrospective markers, `PREDICTIONS.md` and `VERIFICATION.md`. After run 2, I reformatted `VERIFICATION.md` and `PREDICTIONS.md` into the template fields.
+- **What Claude or another person contributed:** Claude Code found the template fields in the tool's code and drafted the edits from my instructions.
+- **What I understand now / still do not: Making my work correct and making it checkable by someone else are different jobs: the audit found no errors in my results, but several places where a reader could not verify them, like missing template fields and dates it could not read. I still do not know how much a reviewer weighs these structured fields against the content itself.
+- **Evidence and next step:** Evidence: commits `f8c7c55` (audited by run 1) and `4c7fd7d` (the run-1 fixes, audited by run 2). The run-2 fixes are not yet committed. Next, I commit them after my integrity check, as for every commit.
 
 ---
 
