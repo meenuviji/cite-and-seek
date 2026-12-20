@@ -1,121 +1,218 @@
 # Cite & Seek
 
-Evaluation-first retrieval-augmented generation (RAG) for question answering over a real codebase. Cite & Seek answers questions about an open-source ecommerce API ([Franklindot04/ecommerce-api](https://github.com/Franklindot04/ecommerce-api), MIT) from its source code, tests, migrations, and documentation, cites the file and line range behind every claim, and abstains explicitly when the retrieved context does not contain the answer.
+Cite & Seek is an agent that answers questions about a real codebase ([Franklindot04/ecommerce-api](https://github.com/Franklindot04/ecommerce-api), MIT) with line-level citations, and is compared against a frozen one-shot RAG baseline on the same model and judge. On the 9 held-out answerable questions, the agent answered 8 correctly against the baseline's 5, which meets the "supported" threshold of the rule preregistered in decision 26. The sample is small: the paired 95% interval for the gain, [−0.07, 0.63], includes zero, and on the tuning split the agent correctly refused only 4 of 6 unanswerable questions, so the same abstention guard would have failed there.
 
-The point of the project is the measurement, not the pipeline. Every component is meant to earn its place through a measured result on a fixed evaluation set, and the commit history is the experiment log.
+## Course submission
 
-## Why evaluation-first
+INFO 7375 Final Project, Meena Periasamy.
 
-RAG systems are easy to build and hard to trust. Changes that feel like improvements (bigger chunks, more context, a reranker) often move nothing, or quietly trade correctness for confident wrong answers. This project inverts the usual order:
+The October pitch was a document question-answering tool. It became a retrieval-augmented generation (RAG) system first, evaluated on a golden question set written and frozen before any retrieval code existed. The final project is an agent that searches the codebase with tools, compared against that RAG system after it was frozen as v1.0.
 
-1. **The test set came first.** A golden set of 53 questions (45 answerable, 8 deliberately unanswerable) and 10 synthetic incident scenarios were written, verified by direct code inspection, and frozen at tag `v0.0`, before any retrieval code existed.
-2. **One variable per change.** Each checkpoint changes exactly one thing, so a metric delta can be attributed to it.
-3. **Abstention is a headline metric.** "I don't know" is scored as a correct answer to an unanswerable question and as a failure on an answerable one, so a system cannot look good by always answering.
-4. **No orchestration frameworks.** Retrieval, embedding, and generation sit behind small hand-written interfaces so every step is inspectable and swappable.
+## How it works
 
-## Architecture
+### The agent (v2.0)
 
-```
-corpus/ ──► loader ──► line-aligned chunker ──► MiniLM embeddings ──► numpy brute-force index
-                       (~200 tokens, no overlap,        (all-MiniLM-L6-v2,       (exact cosine search)
-                        path + line range per chunk)     normalized vectors)
-question ──► embed ──► top-k chunks (k = 5) ──► GPT-5.4 mini ──► answer with [path:start-end] citations
-                                                (temperature 0)     or "ABSTAIN: <what is missing>"
-```
+The agent is a loop around one model, `gpt-5.4-mini-2026-03-17` at temperature 0 (decision 21). On each turn the model must call exactly one tool. The full specification is [`docs/agent-contract.md`](docs/agent-contract.md), and the frozen configuration is decision 27 in [`docs/decisions.md`](docs/decisions.md).
 
-- **Loader** reads only files under `corpus/` and refuses any path that resolves elsewhere.
-- **Chunker** packs whole lines into chunks of at most 200 tokens of the embedding model's tokenizer (202 with special tokens, under the model's 256-token limit), so every chunk has an exact line range.
-- **Paths**: each chunk carries its corpus path and its upstream repository path; citations use the upstream path. The mapping is an explicit table derived from the code's imports and the upstream Alembic config, and 24 of the corpus files are verified byte-identical to upstream, so cited line ranges are real upstream line ranges.
-- **Retrieval**: `all-MiniLM-L6-v2` sentence embeddings with exact cosine search behind `Embedder`, `VectorIndex`, and `Retriever` interfaces.
-- **Generation**: `gpt-5.4-mini-2026-03-17` (pinned snapshot) through the OpenAI Responses API at temperature 0 with reasoning effort `none`, with a zero-shot prompt that answers only from the retrieved chunks, cites each claim, and abstains with a fixed `ABSTAIN:` marker so abstention is detected by a string check, not a model call. Every run checks before any answer that its prompts fit the context window and that its upper-bound cost is under $3. A local Ollama model (`qwen2.5:7b-instruct`) and Claude Haiku 4.5 stay selectable with `--generator ollama` or `--generator haiku`.
-- **Evaluation harness** (`src/cite_and_seek/eval/`): split loader, path normalization, retrieval metrics, answer checks, and an LLM judge (`gemini-3.6-flash`, temperature 0, JSON-schema output) from a different model family than the generator.
+- **Loop** ([`agent/loop.py`](src/cite_and_seek/agent/loop.py)): sends the conversation, runs the tool the model chose, appends the result, and writes every step to a `trace.jsonl` file.
+- **Tools** ([`agent/tools.py`](src/cite_and_seek/agent/tools.py)):
+  - `semantic_search(query)`: the RAG v1.0 retriever, top 5 chunks.
+  - `grep(pattern)`: case-insensitive literal search, at most 20 hits.
+  - `read_file(path, start, end)`: numbered lines, at most 200 per call.
+  - `propose_answer(answer, citations)` and `abstain(reason)`: end the turn.
+
+  There is no write tool.
+- **Permission policy** ([`agent/policy.py`](src/cite_and_seek/agent/policy.py)): checked before every call. Only the five tools are allowed. Every path is resolved, symlinks included, and must stay under `corpus/`, so `evaluation/`, `reports/`, and `.env` are unreachable. Three refusals halt the run.
+- **Budget** ([`agent/budget.py`](src/cite_and_seek/agent/budget.py)): checked before every call. At most 8 counted tool calls, then one final turn restricted to `propose_answer` or `abstain`. Also $0.50 and 120 seconds per question, and a $25 limit per evaluation run, checked before it starts.
+- **Evidence ledger** ([`agent/ledger.py`](src/cite_and_seek/agent/ledger.py)): records every chunk and line range the agent was shown, with a SHA-256 of the content. Lines returned by `semantic_search` or `read_file` count as read. A `grep` hit counts only as seen.
+- **Stop condition** ([`agent/validator.py`](src/cite_and_seek/agent/validator.py)): a run never ends because the model says it is done. Every `propose_answer` is validated: every citation must lie within lines the ledger records as read, and the citations in the answer text must match the citation list exactly. A failure gets one retry with feedback. A second failure halts the run.
+- **Terminal states:** every run ends in exactly one of three states:
+  - a validated answer;
+  - an abstention, via `abstain()`;
+  - halted, with a recorded reason: `budget`, `wallclock`, `policy_refusals`, `validation_failed_twice`, `no_tool_call`, or `api_error`.
+
+  Only `abstain()` counts as an abstention.
+- **Human gate** ([`agent/gate.py`](src/cite_and_seek/agent/gate.py)): `agent gate review` shows the answer with the cited lines read fresh from the corpus files, not the model's text. It refuses if a cited file no longer matches the ledger hash. The reviewer approves, refuses, or defers, and the gate records the SHA-256 of the exact bytes shown. `agent post` rebuilds the display, refuses unless the latest decision is `approve` and the hash still matches, and writes only a file labelled **SIMULATED POST**. Evaluation answers can never be posted. Demonstrated in [`docs/packet/evidence/gate-demonstration.md`](docs/packet/evidence/gate-demonstration.md).
+
+### The baseline (RAG v1.0)
+
+One-shot RAG, frozen in decision 25:
+1. The corpus is split into chunks of about 200 tokens that follow line boundaries ([`corpus.py`](src/cite_and_seek/corpus.py)).
+2. Each chunk is embedded with `all-MiniLM-L6-v2` ([`embedding.py`](src/cite_and_seek/embedding.py)), and the top 5 are found by exact cosine search ([`retrieval.py`](src/cite_and_seek/retrieval.py)).
+3. The same model answers from those 5 chunks only, citing `[path:start-end]` or replying `ABSTAIN:` ([`generation.py`](src/cite_and_seek/generation.py)).
+
+Both arms are graded by the same judge, `gemini-3.6-flash`, which is from a different model family than the generator (decision 14).
 
 ## How to run
 
-Requirements: Python 3.12 and [uv](https://docs.astral.sh/uv/).
+Verified on macOS on Apple silicon, from a fresh clone with an empty model cache, on 2026-12-20 ([`docs/packet/evidence/fresh-clone.md`](docs/packet/evidence/fresh-clone.md)). Linux has not been tested.
+
+### Prerequisites
+
+- **git.**
+- **uv**, installed with its official installer:
+
+  ```bash
+  curl -LsSf https://astral.sh/uv/install.sh | sh
+  ```
+
+  Open a new terminal afterwards so `uv` is on your `PATH`. Do not install Python separately: `uv` installs Python 3.12 itself.
+
+### Install and test (no API key needed)
 
 ```bash
+git clone https://github.com/meenuviji/cite-and-seek.git
+cd cite-and-seek
 uv sync
-uv run python scripts/fetch_model.py   # once: download all-MiniLM-L6-v2 and check its revision
+uv run python scripts/fetch_model.py
+uv run pytest -q
 ```
 
-API keys go in `.env` at the repository root (gitignored):
+- **`uv sync`** installs Python 3.12 and the dependencies, including pytest.
+- **`scripts/fetch_model.py`** downloads the embedding model once and checks that it is the version every recorded run used. The agent loads the model offline, so this step is required. Success ends with:
+
+  ```
+  sentence-transformers/all-MiniLM-L6-v2 revision 1110a243fdf4706b3f48f1d95db1a4f5529b4d41
+  offline load: OK
+  OK
+  ```
+
+  Progress bars and a Hugging Face warning about unauthenticated requests may appear first. Both are harmless.
+- **`pytest -q`**: expect `477 passed`. No API key is needed; the tests use scripted fakes and a test-only corpus.
+
+### Optional: run the agent (needs your own OpenAI API key)
+
+Use your own key, never someone else's. Create a file named `.env` in the repository root containing one line:
 
 ```
-OPENAI_API_KEY=...      # generation (ask, eval run; default generator)
-GEMINI_API_KEY=...      # LLM judge (eval judge)
-ANTHROPIC_API_KEY=...   # only for --generator haiku
+OPENAI_API_KEY=your-key-here
 ```
 
-Retrieval and generation:
+`.env` is gitignored. Then run the agent on the first dev-set query, "What happens when a client exceeds the request limit?":
 
 ```bash
-uv run cite-and-seek search "What happens when a client exceeds the request limit?"      # top-5 chunks, no LLM
-uv run cite-and-seek ask "What happens when a client exceeds the request limit?"         # cited answer or explicit abstention
+uv run cite-and-seek agent ask --dev 1
 ```
 
-Evaluation (tuning split by default; every run refuses to start on uncommitted code and records the git SHA):
+It prints an answer ID, the terminal state, the answer with its citations (or the abstention reason), the step count, and the cost. Recorded agent runs cost under one cent per question ($0.0029 to $0.0069 in the gate demonstration), with a hard limit of $0.50. The trace goes to `dev/traces/<answer_id>/trace.jsonl`. An answered run is also saved for the human gate:
 
 ```bash
-uv run cite-and-seek eval check         # load golden set and incidents, normalize paths
-uv run cite-and-seek eval retrieval     # hit@k, recall@k, MRR at k = 1, 3, 5, 10
-uv run cite-and-seek eval run           # generate answers; abstention, citation, cost, latency
-uv run cite-and-seek eval judge         # LLM-judge correctness of the latest run
-uv run cite-and-seek eval run --closed-book && uv run cite-and-seek eval judge --closed-book                      # abstention discipline
-uv run cite-and-seek eval run --closed-book-knowledge && uv run cite-and-seek eval judge --closed-book-knowledge  # RAG gain baseline
-uv run cite-and-seek eval incidents     # incident retrieval, leave-one-out by file
-uv run cite-and-seek eval dev-overlap   # dev-query similarity to golden questions
-uv run pytest -q                        # unit tests (synthetic fixtures only)
+uv run cite-and-seek agent gate review <answer_id>   # shows the answer and the real cited lines; asks approve/refuse/defer
+uv run cite-and-seek agent post <answer_id>          # writes a SIMULATED POST only if approved and unchanged
 ```
 
-Aggregates go to `results/` (committed). Per-question detail goes to `reports/` (gitignored).
+Other keys are needed only to rerun parts of the evaluation:
+- **`GEMINI_API_KEY`:** rerunning the judge (`eval judge`).
+- **`ANTHROPIC_API_KEY`:** only the historical Haiku generator (`--generator haiku`).
 
-## Baseline results (v0.2)
+## Troubleshooting
 
-Tuning split (42 questions: 36 answerable, 6 unanswerable). Proportions show count/n with a 95% Wilson interval; recall and MRR are means with a 95% bootstrap interval; RAG gain is a paired difference with a 95% Newcombe hybrid score interval. RAG correctness is judged by a calibrated judge (15/15 agreement with the owner's labels, decision 15); closed-book judge rows and RAG gain stay uncalibrated. Full table, configuration, and caveats: [`results/v0.2-summary.md`](results/v0.2-summary.md).
+- **On macOS, `git --version` opens a dialog to install the Command Line Tools:** accept it, wait for the install to finish, then continue.
+- **One test fails, `test_retriever_loads_with_no_network`, with `OSError: We couldn't connect to 'https://huggingface.co'`:** `scripts/fetch_model.py` was skipped. Run `uv run python scripts/fetch_model.py`, then the tests again.
+- **`fetch_model.py` stops with `HF_HUB_OFFLINE is set` (or `TRANSFORMERS_OFFLINE`):** your shell has offline mode on. Run `unset HF_HUB_OFFLINE TRANSFORMERS_OFFLINE`, then the script again.
+- **Anything else:** check that git and uv are installed and on your `PATH` (`git --version`, `uv --version`). After installing uv, open a new terminal.
 
-| Area | Metric | Value (95% interval) |
+## Results
+
+Every rate is count/n with a 95% Wilson interval. One question is 11 points on the 9 held-out answerable questions.
+
+### RAG v1.0 (frozen baseline): [`docs/RESULTS-v1.0.md`](docs/RESULTS-v1.0.md)
+
+| Metric | Tuning (36 answerable, 6 unanswerable) | Held-out (9 answerable, 2 unanswerable) |
 |---|---|---|
-| Retrieval | hit@5 (pipeline k) | 31/36 = 0.861 [0.71, 0.94] |
-| Retrieval | recall@5 | 0.838 [0.71, 0.94] |
-| Retrieval | MRR@5 | 0.508 [0.40, 0.61] |
-| Retrieval | hit@1 / hit@10 | 9/36 = 0.250 [0.14, 0.41] / 34/36 = 0.944 [0.82, 0.98] |
-| Abstention | Correct abstention (unanswerable) | 6/6 = 1.000 [0.61, 1.00] |
-| Abstention | False abstention (answerable) | 8/36 = 0.222 [0.12, 0.38] |
-| Abstention | Format violations (of abstentions) | 0/14 = 0.000 [0.00, 0.22] |
-| Citations | Citation validity (exact match to a retrieved chunk) | 46/46 = 1.000 [0.92, 1.00] |
-| Citations | Answers with an invalid citation | 0/28 = 0.000 [0.00, 0.12] |
-| Correctness | Correct, of all answerable (calibrated judge) | 23/36 = 0.639 [0.48, 0.78] |
-| Correctness | Correct or partial, of all answerable (calibrated judge) | 25/36 = 0.694 [0.53, 0.82] |
-| Closed-book, own knowledge | Correct, of all answerable (uncalibrated judge) | 7/36 = 0.194 [0.10, 0.35] |
-| Closed-book, own knowledge | **RAG gain** (paired difference in correct rate, uncalibrated judge) | +0.444 [0.20, 0.63]; RAG only 20, closed-book only 4 |
-| Closed-book, abstention instruction | Refused without evidence, answerable / unanswerable | 36/36 = 1.000 [0.90, 1.00] / 6/6 = 1.000 [0.61, 1.00] |
-| Incidents (separate set) | hit@5, leave-one-out by file | 7/10 = 0.700 [0.40, 0.89] |
-| Cost / latency | Generation, 42 questions | $0.041 total ($0.001 per question); median 1.03 s per answer |
+| Judged correct | 23/36 = 0.639 [0.48, 0.78] | 5/9 = 0.556 [0.27, 0.81] |
+| False abstentions | 8/36 = 0.222 [0.12, 0.38] | 1/9 = 0.111 [0.02, 0.43] |
+| Correct abstentions | 6/6 | 2/2 |
+| Citation validity | 46/46 | 15/15 |
+| hit@5 | 31/36 = 0.861 [0.71, 0.94] | 7/9 = 0.778 [0.45, 0.94] |
 
-Generator: `gpt-5.4-mini-2026-03-17`, the official v0.2 baseline (decision 21). An earlier partial run on Claude Haiku 4.5 is kept in the summary as a labeled historical run; it used a different generator and is not comparable.
+The v0.3 experiment, which relaxed the abstention criterion, was rejected by its preregistered rules (decision 24). Most of the abstentions it removed had been warranted.
 
-What the baseline shows: retrieval usually finds the right file within five chunks but rarely ranks it first. The generator never answered an unanswerable question and every citation matched a retrieved chunk, but it abstained on 8 of 36 answerable questions, 5 of them with a correct file in its top five chunks. Closed-book there are two variants (decision 22). Told to abstain unless it knows, the same model refused every question, which measures abstention discipline, not knowledge. Told the repository name and asked to answer from its own knowledge, it got 7 of 36 right, so retrieval adds 0.44 in correct rate (20 questions right only with retrieval, 4 right only without). Ranking and false abstention are the targets for v0.3 onward.
+### Agent v2.0 vs RAG v1.0: [`docs/RESULTS-v2.0.md`](docs/RESULTS-v2.0.md)
+
+| Held-out | RAG v1.0 | Agent |
+|---|---|---|
+| Judged correct | 5/9 = 0.556 [0.27, 0.81] | **8/9 = 0.889 [0.57, 0.98]** |
+| Judged incorrect (guard: at most 3/9) | 2/9 | 0/9 |
+| Correct abstentions (guard: at least 1/2) | 2/2 | 2/2 |
+| Halted | n/a | 0 |
+| Cost per correct answer | $0.00222 | $0.00480 (2.2×) |
+
+- **Verdict:** supported under decision 26: a gain of +3 (the threshold), both guards passed, and no question RAG got right was lost.
+- **Paired difference:** +0.33, with a Newcombe interval of [−0.07, 0.63]. Nine questions cannot confirm the gain statistically.
+- **Mechanism:** two of the three recoveries came from searching again after a retrieval miss, not from `read_file`, the mechanism the experiment was designed to test.
+- **Tuning split** (optimistic, because the agent instructions were revised on it): judged correct 31/36 against RAG's 23/36. Correct abstentions fell to 4/6 against RAG's 6/6, below the guard's floor of 5/6.
+
+## Verify our claims
+
+The rules were committed before the results they govern. Each commit below is an ancestor of the next, which you can check from the commit graph, not from dates (dates can be edited; parent links cannot change without changing every later hash):
+
+| Order | Commit | What |
+|---|---|---|
+| 1 | `29da311` | Premortem, written before any agent code ([`docs/packet/06-premortem.md`](docs/packet/06-premortem.md)) |
+| 2 | `b3194e0` | Decision 25: frozen RAG v1.0 configuration |
+| 3 | `28835fc` | RAG v1.0 held-out run, once |
+| 4 | `84c18bb` | Agent contract, owner-approved |
+| 5 | `cf1e581` | Agent contract tests, failing, written before the implementation |
+| 6 | `ec0a2ea` | Decision 26: preregistered hypothesis, guards, and verdict tiers, before any agent output |
+| 7 | `32881b0`, `f2a4793`, `4c6cfa3` | Tuning runs, instruction revisions 0, 1, and 2 (not judged) |
+| 8 | `1c7b510` | Decision 27: agent frozen, before any judge output on any agent run |
+| 9 | `8421773` | Tuning-split judge results, after the freeze |
+| 10 | `77c024a` | Agent held-out run, once |
+| 11 | `34a3290` | Held-out verdict |
+
+```bash
+bash -c 'p=; for c in 29da311 b3194e0 28835fc 84c18bb cf1e581 ec0a2ea 32881b0 f2a4793 4c6cfa3 1c7b510 8421773 77c024a 34a3290; do [ -n "$p" ] && { git merge-base --is-ancestor $p $c && echo "$p -> $c ok" || echo "$p -> $c FAIL"; }; p=$c; done'
+git diff --stat 1c7b510 77c024a -- src/cite_and_seek/agent   # empty: no agent code changed after the freeze
+```
+
+The RAG v1.0 held-out results were seen before the agent was designed (disclosed in decision 26). After the freeze, the only code change before the held-out run was the held-out gate in `src/cite_and_seek/eval/agent_run.py` (decision 27 amendment, `60f5e4c`).
+
+## Repository contents
+
+| Path | Contents |
+|---|---|
+| `src/cite_and_seek/` | RAG pipeline: `corpus.py`, `embedding.py`, `retrieval.py`, `generation.py`, `cli.py` |
+| `src/cite_and_seek/agent/` | The agent: loop, tools, policy, budget, ledger, validator, gate |
+| `src/cite_and_seek/eval/` | Evaluation harness: runs, judge, metrics, owner grading, reports |
+| `tests/` | 477 tests on fakes and a test-only corpus; no network and no golden data |
+| `corpus/` | What the system searches: upstream code, tests, migrations, docs, and incident reports with their answers removed |
+| `evaluation/` | Golden question set, split, and incident originals, frozen at `v0.0` |
+| `dev/dev_queries.txt` | Developer-written queries for smoke tests, never golden questions |
+| `results/` | Committed aggregate results and run configurations |
+| `docs/` | Decision log, agent contract, results write-ups, premortem, and evidence |
+| `scripts/` | One-time setup (`fetch_model.py`) and maintenance scripts |
 
 ## Evaluation integrity
 
-The golden set and incident scenarios were frozen at `v0.0` and are protected by editor deny rules, plus a `git diff --quiet v0.0` check the owner runs before every push; the agent that writes the code cannot read the golden set, the incident originals, or the per-question reports. Fifteen leakage controls (L1–L15 in [`docs/decisions.md`](docs/decisions.md)) keep ground truth out of everything tunable: the corpus copies of incidents are stripped of their answers and root-cause fields; only the grader reads ground truth and it prints aggregates and IDs only; prompt examples may come only from a separate developer-written dev set; only aggregates are committed; and each experiment is preregistered. A fixed-seed split holds out 11 of the 53 questions, untouched until the v1.0 run. A closed-book baseline (the same model with no retrieval, told the repository name and asked to answer from its own knowledge) measures what retrieval actually adds and would reveal contamination if future models learn the public test set.
+The golden set (53 questions: 45 answerable, 8 unanswerable) and 10 incident scenarios were written, verified against the code, and frozen at tag `v0.0`, before any retrieval code existed. The coding agent was denied read access to the golden set, the incident originals, and per-question reports. I ran a `git diff --quiet v0.0` integrity check before every push. A fixed-seed split held out 11 questions, each of which ran once per arm. Every experiment was preregistered in [`docs/decisions.md`](docs/decisions.md) before it ran, and the leakage controls are listed there as L1 to L15.
 
 ## Known limitations
 
-- **Small sample.** 42 tuning questions, of which only 6 are unanswerable: one abstention moves that rate by about 17 points, so intervals are wide and are always reported.
-- **Public test set.** The golden set is in this public repository, so future models may train on it; the own-knowledge closed-book baseline is the guard.
-- **No faithfulness metric.** The judge scores agreement with the reference answer, not whether each claim is supported by the retrieved chunks; citation validity checks only that a citation points at a retrieved chunk.
-- **Narrow judge calibration.** The judge agreed with the owner on 15 of 15 RAG answers (Wilson lower bound 0.80), but only 3 of those were answers the owner labelled incorrect, and the labels come from one grading pass by one grader. The sample held only RAG answers and one partial, so closed-book judge numbers and RAG gain stay labeled uncalibrated.
-- **Closed-book answers are not attributed.** The own-knowledge baseline was correct on 7 of 36 questions; the judge cannot tell whether that comes from knowing this repository, from the public golden set, or from conventions common to similar APIs. A rise on a later model is the signal to watch.
-- **Hosted generation is not bit-reproducible.** Temperature 0 on a hosted API with no seed parameter; a rerun may differ slightly.
-- **Incident scenario SCN-07** describes a symptom that hints at its own cause, so its retrieval score is likely optimistic.
+- **Small held-out split:** 9 answerable and 2 unanswerable questions. The verdict is the outcome of a rule fixed in advance, not a significance claim.
+- **Abstention erosion:** on tuning, correct abstentions fell from 6/6 to 4/6 across the agent's instruction revisions. On held-out, both unanswerable questions were refused correctly, but two questions cannot show whether the erosion persists.
+- **Mechanism differed from the prediction:** on the held-out set, the agent's gain came mostly from repeated search, not from `read_file`. Q005 and Q006, both RAG retrieval misses, were recovered by a second `semantic_search` call. Only Q028 used `read_file`. On the tuning set, `read_file` did support sub-claim (a), chunk-boundary recovery, for Q009, Q033, and Q034. This is an observation, not a preregistered claim.
+- **No faithfulness check:** the ledger proves that the agent read the lines it cites, not that they support the claim (decision 18). The human gate is where that is checked.
+- **Partial judge calibration:** the judge agreed with my labels on 15/15 RAG answers and on 16/17 agent tuning answers. I did not check the agent's held-out labels.
+- **One grader, one codebase.** The golden set is public, so future models may have seen it.
+- **Hosted generation is not bit-reproducible** (decision 21), and the vendor can retire the model snapshot.
 
-## Roadmap
+## Next steps
 
-- **v0.3** Chunking experiments, one variable at a time, starting with chunk sizes at or below 128 tokens (the embedding model's training length).
-- **v0.4** Hybrid lexical + dense search and reranking, kept only if they improve the measured baseline.
-- **v0.5** Cost and latency profiling; abstention behavior.
-- **v1.0** One run on the held-out split, deployment, and an experiment-log writeup.
+These are v2.1 ideas, not commitments:
+- Repair abstention erosion, checked against a fresh held-out set.
+- Smaller chunks, at or below 128 tokens (decision 12).
+- Hybrid lexical and dense retrieval, and reranking.
+- A faithfulness check of claims against cited lines (decision 18).
+- A second codebase and a larger held-out set.
 
-Design decisions and their rationale are logged in [`docs/decisions.md`](docs/decisions.md).
+## Credits and sources
+
+- **Corpus:** [Franklindot04/ecommerce-api](https://github.com/Franklindot04/ecommerce-api), MIT license.
+- **Implementation:** Claude Code wrote most of it, under my (Meena Periasamy's) review.
+- **My work:** I wrote and verified the golden set, set every rule in the decision log, and did all owner grading.
+- **Sources:** see [`SOURCES.md`](SOURCES.md).
+
+## Demo
+
+Demo video: `<link>` (file `<filename>`, SHA-256 `<sha256>`).
