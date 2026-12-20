@@ -78,7 +78,7 @@ uv run pytest -q
   ```
 
   Progress bars and a Hugging Face warning about unauthenticated requests may appear first. Both are harmless.
-- **`pytest -q`**: expect `477 passed`. No API key is needed; the tests use scripted fakes and a test-only corpus.
+- **`pytest -q`**: expect `496 passed`. No API key is needed; the tests use scripted fakes and a test-only corpus.
 
 ### Optional: run the agent (needs your own OpenAI API key)
 
@@ -175,7 +175,7 @@ The RAG v1.0 held-out results were seen before the agent was designed (disclosed
 | `src/cite_and_seek/` | RAG pipeline: `corpus.py`, `embedding.py`, `retrieval.py`, `generation.py`, `cli.py` |
 | `src/cite_and_seek/agent/` | The agent: loop, tools, policy, budget, ledger, validator, gate |
 | `src/cite_and_seek/eval/` | Evaluation harness: runs, judge, metrics, owner grading, reports |
-| `tests/` | 477 tests on fakes and a test-only corpus; no network and no golden data |
+| `tests/` | 496 tests on fakes and a test-only corpus; no network and no golden data |
 | `corpus/` | What the system searches: upstream code, tests, migrations, docs, and incident reports with their answers removed |
 | `evaluation/` | Golden question set, split, and incident originals, frozen at `v0.0` |
 | `dev/dev_queries.txt` | Developer-written queries for smoke tests, never golden questions |
@@ -185,7 +185,7 @@ The RAG v1.0 held-out results were seen before the agent was designed (disclosed
 
 ## Evaluation integrity
 
-The golden set (53 questions: 45 answerable, 8 unanswerable) and 10 incident scenarios were written, verified against the code, and frozen at tag `v0.0`, before any retrieval code existed. The coding agent was denied read access to the golden set, the incident originals, and per-question reports. I ran a `git diff --quiet v0.0` integrity check before every push. A fixed-seed split held out 11 questions, each of which ran once per arm. Every experiment was preregistered in [`docs/decisions.md`](docs/decisions.md) before it ran, and the leakage controls are listed there as L1 to L15.
+The golden set (53 questions: 45 answerable, 8 unanswerable) and 10 incident scenarios were written, verified against the code, and frozen at tag `v0.0`, before any retrieval code existed. The coding agent was denied read access to the golden set, the incident originals, and per-question reports. I ran a `git diff --quiet v0.0` integrity check before every commit. A fixed-seed split held out 11 questions, each of which ran once per arm. Every experiment was preregistered in [`docs/decisions.md`](docs/decisions.md) before it ran, and the leakage controls are listed there as L1 to L15.
 
 ## Known limitations
 
