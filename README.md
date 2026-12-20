@@ -2,9 +2,15 @@
 
 Cite & Seek is an agent that answers questions about a real codebase ([Franklindot04/ecommerce-api](https://github.com/Franklindot04/ecommerce-api), MIT) with line-level citations; on the held-out questions it answered more correctly than a frozen one-shot RAG baseline on the same model and judge (8 of 9 vs 5 of 9), but this sample is too small to show that the agent is better in general, because the paired 95% interval for the gain includes zero. By the rule preregistered in decision 26, the verdict is supported: the gain met the threshold and both guards passed. The sample is small: the paired 95% interval for the gain is [−0.07, 0.63], and on the tuning split the agent correctly refused only 4 of 6 unanswerable questions, so the same abstention guard would have failed there.
 
+## Purpose
+
+Cite & Seek is an agent that answers questions about a real codebase ([Franklindot04/ecommerce-api](https://github.com/Franklindot04/ecommerce-api), MIT) with line-level citations. The final project is an agent that searches the codebase with tools, compared against that RAG system after it was frozen as v1.0.
+
 ## Course submission
 
 INFO 7375 Final Project, Meena Periasamy.
+
+Course packet ([`docs/packet/`](docs/packet/)): [01 brief](docs/packet/01-brief.md), [02 data boundary](docs/packet/02-data-boundary.md), [03 action surface map](docs/packet/03-action-surface-map.md), [04 plan](docs/packet/04-plan.md), [05 gates](docs/packet/05-gates.md), [06 premortem](docs/packet/06-premortem.md), [07 evidence](docs/packet/07-evidence.md), [08 artifact](docs/packet/08-artifact.md), [09 audit note](docs/packet/09-audit-note.md), [10 transfer reflection](docs/packet/10-transfer-reflection.md), [sign-off](docs/packet/sign-off.md), [driver seat](docs/packet/driver-seat.md). Also [`FRICTIONAL.md`](FRICTIONAL.md) and [`SOURCES.md`](SOURCES.md).
 
 The October pitch was a document question-answering tool. It became a retrieval-augmented generation (RAG) system first, evaluated on a golden question set written and frozen before any retrieval code existed. The final project is an agent that searches the codebase with tools, compared against that RAG system after it was frozen as v1.0.
 
@@ -214,6 +220,14 @@ These are v2.1 ideas, not commitments:
 - **Implementation:** Claude Code wrote most of it, under my (Meena Periasamy's) review.
 - **My work:** I wrote and verified the golden set, decided every rule in the decision log, and did all owner grading.
 - **Sources:** see [`SOURCES.md`](SOURCES.md).
+
+## License
+
+MIT, Copyright (c) 2026 Meena Periasamy, for the code and documents written for this project ([`LICENSE`](LICENSE)). `corpus/` is third-party code under its own MIT licence ([`corpus/docs/LICENSE`](corpus/docs/LICENSE), Ajero Franklin).
+
+## AI use
+
+Claude Code wrote most of the implementation under my review, and Claude in chat (claude.ai) helped me plan the work, draft prompts for Claude Code, and critique drafts and results; who wrote what, with commit evidence, is in [`SOURCES.md`](SOURCES.md). For some borderline grading cases, I used ChatGPT as a second check before deciding; it never saw the judge's labels.
 
 ## Demo
 

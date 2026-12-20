@@ -1,6 +1,6 @@
 """Every relative link and anchor in the course packet and top-level docs resolves.
 
-Checked files: docs/packet/**/*.md, README.md, STRANGER-RUN.md, SOURCES.md, FRICTIONAL.md; a file that
+Checked files: docs/packet/**/*.md, README.md, STRANGER-RUN.md, SOURCES.md, FRICTIONAL.md, PREDICTIONS.md, VERIFICATION.md; a file that
 does not exist yet is skipped. External links (http, https, mailto) are not checked.
 
 - A link's path must exist and stay inside the repository.
@@ -18,7 +18,7 @@ from urllib.parse import unquote
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-TOP_LEVEL = ("README.md", "STRANGER-RUN.md", "SOURCES.md", "FRICTIONAL.md")
+TOP_LEVEL = ("README.md", "STRANGER-RUN.md", "SOURCES.md", "FRICTIONAL.md", "PREDICTIONS.md", "VERIFICATION.md")
 LOCKED = ("evaluation", "reports", ".env")
 
 FENCE = re.compile(r"^\s*(```|~~~)")
