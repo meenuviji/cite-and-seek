@@ -1,6 +1,6 @@
 # Cite & Seek
 
-Cite & Seek is an agent that answers questions about a real codebase ([Franklindot04/ecommerce-api](https://github.com/Franklindot04/ecommerce-api), MIT) with line-level citations, and is compared against a frozen one-shot RAG baseline on the same model and judge. On the 9 held-out answerable questions, the agent answered 8 correctly against the baseline's 5, which meets the "supported" threshold of the rule preregistered in decision 26. The sample is small: the paired 95% interval for the gain, [−0.07, 0.63], includes zero, and on the tuning split the agent correctly refused only 4 of 6 unanswerable questions, so the same abstention guard would have failed there.
+Cite & Seek is an agent that answers questions about a real codebase ([Franklindot04/ecommerce-api](https://github.com/Franklindot04/ecommerce-api), MIT) with line-level citations; on the held-out questions it answered more correctly than a frozen one-shot RAG baseline on the same model and judge (8 of 9 vs 5 of 9), but this sample is too small to show that the agent is better in general, because the paired 95% interval for the gain includes zero. By the rule preregistered in decision 26, the verdict is supported: the gain met the threshold and both guards passed. The sample is small: the paired 95% interval for the gain is [−0.07, 0.63], and on the tuning split the agent correctly refused only 4 of 6 unanswerable questions, so the same abstention guard would have failed there.
 
 ## Course submission
 
@@ -69,7 +69,7 @@ uv run pytest -q
 ```
 
 - **`uv sync`** installs Python 3.12 and the dependencies, including pytest.
-- **`scripts/fetch_model.py`** downloads the embedding model once and checks that it is the version every recorded run used. The agent loads the model offline, so this step is required. Success ends with:
+- **`scripts/fetch_model.py`** downloads the ~90 MB embedding model once and checks that it is the exact version the evaluation used. The agent loads the model offline, so this step is required. Success ends with:
 
   ```
   sentence-transformers/all-MiniLM-L6-v2 revision 1110a243fdf4706b3f48f1d95db1a4f5529b4d41
