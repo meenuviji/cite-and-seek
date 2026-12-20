@@ -51,15 +51,14 @@ Labels: **public** (published by someone, under a stated licence or terms), **sy
 
 ## Retention and deletion of local runs, traces and reports
 
-**Policy (owner, 2026-12-20):** Local runs, traces and reports in reports/ and dev/ are kept on my machine until final course grades are posted, then deleted. Committed results/ files are aggregates and IDs only and stay in the public repository.
+**Policy (owner, 2026-12-20):** reports/ is kept archived on my machine, not deleted, so the committed aggregates stay traceable to individual answers; it is never committed, because L15 allows only aggregates in the repository. dev/traces/ follows the same policy: kept archived on my machine, never committed.
 
 As of 2026-12-20, by code inspection:
 
-- **Nothing is deleted automatically.** No code in the repository removes runs, traces, answers, approvals or posts, so the deletion above is a manual step by the owner.
+- **Nothing is deleted automatically.** No code in the repository removes runs, traces, answers, approvals or posts.
 - **Where they are:**
   - Evaluation answers and traces: `reports/runs/<run_id>/` ([`eval/runinfo.py`](../../src/cite_and_seek/eval/runinfo.py#L18)).
   - Saved demo answers, approval records, simulated posts: `reports/agent/answers/`, `reports/agent/approvals/`, `reports/posted/` ([`agent/cli.py`](../../src/cite_and_seek/agent/cli.py#L27-L31)).
   - Dev and incident traces: `dev/traces/<answer_id>/trace.jsonl`.
 - **What deletion would remove:** deleting `reports/` removes every per-question record behind `results/`, so the committed aggregates could no longer be traced to individual answers. It would also remove the held-out marker files that the once-only check reads; the committed held-out results file would still block a second held-out agent run ([`eval/agent_run.py`](../../src/cite_and_seek/eval/agent_run.py#L61-L72)).
-- **Deletion command, after grades are posted:** `rm -rf reports/ dev/traces/`. Not yet run. `dev/dev_queries.txt` is committed, so only the gitignored `dev/traces/` is local data.
 - **Not verified:** whether these folders are included in the owner's machine backups, and what the providers keep (above).

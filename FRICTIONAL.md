@@ -392,6 +392,6 @@ Evidence: Commit `9e77be6`.
 ## Still unresolved
 
 - Why correct abstentions declined on tuning (6/6 to 4/6) but not on held-out, where only two questions cannot tell me whether the decline is real.
-- Whether the judge would agree with me on the agent's held-out answers, which I did not grade.
+- Whether the judge would agree with me on all of the agent's held-out answers. I owner-checked the three held-out recoveries (Q005, Q006, Q028) after the fact (decision 28); the other five correct held-out answers were not checked.
 - Whether the re-searching that recovered Q005 and Q006 would hold up on a larger, fresh held-out set.
 - Whether valid citations always support the claim they are attached to: nothing in the system checks that except the human gate.

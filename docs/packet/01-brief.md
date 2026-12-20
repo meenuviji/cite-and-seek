@@ -7,7 +7,7 @@
 
 A developer who asks "why does this code behave this way?" needs an answer they can check line by line, not a fluent guess. Cite & Seek was built to give answers whose evidence can be checked, and to say "I don't know" when the evidence is not there ([`06-premortem.md`](06-premortem.md#1-the-failure-i-predict-most-the-controlled-failure-i-will-trigger)).
 
-The project asked one measured question: does an agent that chooses its own searches answer more questions correctly than a frozen one-shot RAG pipeline on the same model and judge, without adding wrong answers? The rule for answering it was preregistered in decision 26 ([`docs/decisions.md`](../decisions.md#26-v20-preregistration-agent-vs-frozen-rag-v10), commit `ec0a2ea`) before any agent output was seen.
+The project asked one measured question: does an agent that chooses its own searches answer more questions correctly than a frozen one-shot RAG pipeline on the same model and judge, without adding wrong answers? The rule for answering it was preregistered in decision 26 ([`docs/decisions.md`](../decisions.md#26-v20-preregistration-agent-vs-frozen-rag-v10), commit `ec0a2ea`) before any tuning-split or held-out output was seen; dev-set smoke-test outputs preceded the decision 26 amendment (`c50ddd1`).
 
 ## Who is affected
 
@@ -23,7 +23,7 @@ Success was defined before the held-out run, in decision 26:
 - Every citation in a validated answer lies within lines the agent actually read ([`04-plan.md`](04-plan.md#stop-condition-and-validation)).
 - Nothing is posted without a human approval bound to the exact bytes shown ([`05-gates.md`](05-gates.md#the-human-gate)).
 
-What happened: the agent got 8 of 9 held-out questions judged correct against RAG's 5 of 9, with 0 judged incorrect and 2 of 2 correct abstentions, so the preregistered verdict was **supported**. The paired 95% interval for the gain was [−0.07, 0.63], which includes zero ([`docs/RESULTS-v2.0.md`](../RESULTS-v2.0.md#2-headline-verdict-supported)). On the tuning split, correct abstentions fell to 4 of 6 ([`docs/RESULTS-v2.0.md`](../RESULTS-v2.0.md#5-tuning-path)).
+What happened: the agent got 8 of 9 held-out questions judged correct against RAG's 5 of 9, with 0 judged incorrect and 2 of 2 correct abstentions, so the preregistered verdict was **supported**. The three agent-only held-out recoveries (Q005, Q006, Q028) were owner-checked after the fact and labelled correct (decision 28; not blind, since the judge's labels were known; results/v2.0-heldout-owner-check.md). The other five correct held-out answers have no owner check. The paired 95% interval for the gain was [−0.07, 0.63], which includes zero ([`docs/RESULTS-v2.0.md`](../RESULTS-v2.0.md#2-headline-verdict-supported)). On the tuning split, correct abstentions fell to 4 of 6 ([`docs/RESULTS-v2.0.md`](../RESULTS-v2.0.md#5-tuning-path)).
 
 ## What it is not for
 

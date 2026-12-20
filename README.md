@@ -78,7 +78,7 @@ uv run pytest -q
   ```
 
   Progress bars and a Hugging Face warning about unauthenticated requests may appear first. Both are harmless.
-- **`pytest -q`**: expect `496 passed`. No API key is needed; the tests use scripted fakes and a test-only corpus.
+- **`pytest -q`**: expect `497 passed`. No API key is needed; the tests use scripted fakes and a test-only corpus.
 
 ### Optional: run the agent (needs your own OpenAI API key)
 
@@ -138,7 +138,8 @@ The v0.3 experiment, which relaxed the abstention criterion, was rejected by its
 | Halted | n/a | 0 |
 | Cost per correct answer | $0.00222 | $0.00480 (2.2×) |
 
-- **Verdict:** supported under decision 26: a gain of +3 (the threshold), both guards passed, and no question RAG got right was lost.
+- **Verdict:** supported under decision 26: a gain of +3 (the threshold), both guards passed, and no question RAG got right was lost. Under owner labels for the three recoveries, the gain is also +3 (decision 28).
+- **Guards:** The abstention guard (at least 1 of 2) fails only if both unanswerable questions are answered, so passing it is weak evidence. The agent's tuning abstentions (4/6) would have failed the decision 24 keep rule (5/6).
 - **Paired difference:** +0.33, with a Newcombe interval of [−0.07, 0.63]. Nine questions cannot confirm the gain statistically.
 - **Mechanism:** two of the three recoveries came from searching again after a retrieval miss, not from `read_file`, the mechanism the experiment was designed to test.
 - **Tuning split** (optimistic, because the agent instructions were revised on it): judged correct 31/36 against RAG's 23/36. Correct abstentions fell to 4/6 against RAG's 6/6, below the guard's floor of 5/6.
@@ -154,7 +155,7 @@ The rules were committed before the results they govern. Each commit below is an
 | 3 | `28835fc` | RAG v1.0 held-out run, once |
 | 4 | `84c18bb` | Agent contract, owner-approved |
 | 5 | `cf1e581` | Agent contract tests, failing, written before the implementation |
-| 6 | `ec0a2ea` | Decision 26: preregistered hypothesis, guards, and verdict tiers, before any agent output |
+| 6 | `ec0a2ea` | Decision 26: preregistered hypothesis, guards, and verdict tiers, before any tuning-split or held-out output was seen; dev-set smoke-test outputs preceded the decision 26 amendment (`c50ddd1`) |
 | 7 | `32881b0`, `f2a4793`, `4c6cfa3` | Tuning runs, instruction revisions 0, 1, and 2 (not judged) |
 | 8 | `1c7b510` | Decision 27: agent frozen, before any judge output on any agent run |
 | 9 | `8421773` | Tuning-split judge results, after the freeze |
@@ -175,7 +176,7 @@ The RAG v1.0 held-out results were seen before the agent was designed (disclosed
 | `src/cite_and_seek/` | RAG pipeline: `corpus.py`, `embedding.py`, `retrieval.py`, `generation.py`, `cli.py` |
 | `src/cite_and_seek/agent/` | The agent: loop, tools, policy, budget, ledger, validator, gate |
 | `src/cite_and_seek/eval/` | Evaluation harness: runs, judge, metrics, owner grading, reports |
-| `tests/` | 496 tests on fakes and a test-only corpus; no network and no golden data |
+| `tests/` | 497 tests on fakes and a test-only corpus; no network and no golden data |
 | `corpus/` | What the system searches: upstream code, tests, migrations, docs, and incident reports with their answers removed |
 | `evaluation/` | Golden question set, split, and incident originals, frozen at `v0.0` |
 | `dev/dev_queries.txt` | Developer-written queries for smoke tests, never golden questions |
@@ -191,9 +192,10 @@ The golden set (53 questions: 45 answerable, 8 unanswerable) and 10 incident sce
 
 - **Small held-out split:** 9 answerable and 2 unanswerable questions. The verdict is the outcome of a rule fixed in advance, not a significance claim.
 - **Abstention erosion:** on tuning, correct abstentions fell from 6/6 to 4/6 across the agent's instruction revisions. On held-out, both unanswerable questions were refused correctly, but two questions cannot show whether the erosion persists.
-- **Mechanism differed from the prediction:** on the held-out set, the agent's gain came mostly from repeated search, not from `read_file`. Q005 and Q006, both RAG retrieval misses, were recovered by a second `semantic_search` call. Only Q028 used `read_file`. On the tuning set, `read_file` did support sub-claim (a), chunk-boundary recovery, for Q009, Q033, and Q034. This is an observation, not a preregistered claim.
+- **Mechanism differed from the prediction:** on the held-out set, the agent's gain came mostly from repeated search, not from `read_file`. Q005 and Q006, both RAG retrieval misses, were recovered by a second `semantic_search` call. Only Q028 used `read_file`. On the tuning set, `read_file` did support sub-claim (a), chunk-boundary recovery, for Q009, Q033, and Q034, but that tuning support is not independent evidence, because the revision-1 instructions were written in response to those questions' behaviour; held-out Q028 is the only independent instance. This is an observation, not a preregistered claim.
 - **No faithfulness check:** the ledger proves that the agent read the lines it cites, not that they support the claim (decision 18). The human gate is where that is checked.
-- **Partial judge calibration:** the judge agreed with my labels on 15/15 RAG answers and on 16/17 agent tuning answers. I did not check the agent's held-out labels.
+- **Partial judge calibration:** the judge agreed with my labels on 15/15 RAG answers and on 16/17 agent tuning answers. The three agent-only held-out recoveries (Q005, Q006, Q028) were owner-checked after the fact and labelled correct (decision 28; not blind, since the judge's labels were known; results/v2.0-heldout-owner-check.md). The other five correct held-out answers have no owner check.
+- **Leakage check is verbatim only:** it matches golden text verbatim, so a paraphrased leak would pass it.
 - **One grader, one codebase.** The golden set is public, so future models may have seen it.
 - **Hosted generation is not bit-reproducible** (decision 21), and the vendor can retire the model snapshot.
 

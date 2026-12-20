@@ -2,6 +2,8 @@
 
 Status: **draft, awaiting owner approval.** No agent code exists. Nothing in this file changes the frozen v1.0 configuration (decision 25) or any locked file.
 
+Status update, 2026-12-20: approved by the owner at 84c18bb; the implementation followed in 3784471 and later commits.
+
 ## 1. Purpose
 
 The agent answers a question about the ecommerce-api corpus with line-level citations, or it abstains. It is compared against frozen RAG v1.0 (decision 25). Both arms use the same model snapshot, settings, v02 citation and abstention rules, and judge:
