@@ -64,3 +64,20 @@ Added after the run to record two facts the original entry did not state. Label:
 - The fresh clone contained no .env file. I confirmed this by running ls -a /tmp/cs-fresh | grep -c '^\.env$', which printed 0.
 
 So the 477 passing tests ran from a fresh clone with no .env file present.
+
+## Second fresh-clone test, 2026-12-20
+
+Label: human observation, 2026-12-20. Run by the owner in their own terminal, with `HF_HOME` pointing at a new, empty folder, from a clone at `72bce60` ("Corrections from the external review …"). The test count is 497 instead of 477 because the documentation link test (`9e77be6`) added 19 tests, and one more once `FRICTIONAL.md` existed (`cf3c33e`).
+
+Output, exactly as printed:
+
+```
+sentence-transformers/all-MiniLM-L6-v2 revision 1110a243fdf4706b3f48f1d95db1a4f5529b4d41
+offline load: OK
+OK
+497 passed in 2.41s
+72bce60 (HEAD -> main, origin/main, origin/HEAD) Corrections from the external review (decision 28 owner check, arm differences, sub-claim (a), guard strength, noise floor, timing claims, citation metric, leakage limit, contract status, retention, test count)
+0
+```
+
+The last line is the count of `.env` files in the clone. So the clone at `72bce60` installed, downloaded the model at the pinned version from an empty cache, and passed all 497 tests, with no `.env` present.

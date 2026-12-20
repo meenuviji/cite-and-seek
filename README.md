@@ -45,7 +45,7 @@ Both arms are graded by the same judge, `gemini-3.6-flash`, which is from a diff
 
 ## How to run
 
-Verified on macOS on Apple silicon, from a fresh clone with an empty model cache, on 2026-12-20 ([`docs/packet/evidence/fresh-clone.md`](docs/packet/evidence/fresh-clone.md)). Linux has not been tested.
+Verified on macOS on Apple silicon, from a fresh clone with an empty model cache and no `.env`, on 2026-12-20: 477 passed at `a970d1b`, and again 497 passed at `72bce60` ([`docs/packet/evidence/fresh-clone.md`](docs/packet/evidence/fresh-clone.md#second-fresh-clone-test-2026-12-20)). Linux has not been tested.
 
 ### Prerequisites
 
