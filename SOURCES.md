@@ -36,6 +36,8 @@ A trailer records that Claude co-authored a commit, not how much of it Claude wr
 
 Claude in chat (claude.ai) helped me plan the work, draft prompts for Claude Code, and critique drafts and results. Those conversations are not in this repository. Everything Claude produced there reached the repository only through Claude Code commits or text I wrote and committed myself.
 
+For some borderline grading cases, I used ChatGPT as a second check before deciding; it never saw the judge's labels.
+
 ## Third-party software and data
 
 | Component | Use in this project | Licence | Where the licence was confirmed |
