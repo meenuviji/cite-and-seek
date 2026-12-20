@@ -55,3 +55,12 @@ Observed:
 - **An `agent ask` run from the clone.** It needs an `OPENAI_API_KEY` in `.env`. The documented next step is `uv run cite-and-seek agent ask --dev 1`.
 - **Any platform other than macOS on an Apple M5.** Linux, Windows, and Intel Macs were not tried.
 - **Older uv versions.** Nothing states a minimum; the project's build backend is pinned to `uv_build>=0.12.23,<0.13.0`.
+
+## Amendment, 2026-12-20
+
+Added after the run to record two facts the original entry did not state. Label: human observation, 2026-12-20.
+
+- The fresh clone was at commit a970d1b ("Fresh-clone setup: pinned model download with revision check (no agent change)"). I confirmed this by running git -C /tmp/cs-fresh log --oneline -1 in my own terminal.
+- The fresh clone contained no .env file. I confirmed this by running ls -a /tmp/cs-fresh | grep -c '^\.env$', which printed 0.
+
+So the 477 passing tests ran from a fresh clone with no .env file present.
