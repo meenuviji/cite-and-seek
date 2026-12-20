@@ -42,7 +42,7 @@ offline load: OK
 OK
 ```
 
-and pytest prints `497 passed`.
+and pytest prints `501 passed`.
 
 Optional, with your own key in `.env` as `OPENAI_API_KEY=…`:
 

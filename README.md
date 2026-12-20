@@ -84,7 +84,7 @@ uv run pytest -q
   ```
 
   Progress bars and a Hugging Face warning about unauthenticated requests may appear first. Both are harmless.
-- **`pytest -q`**: expect `497 passed`. No API key is needed; the tests use scripted fakes and a test-only corpus.
+- **`pytest -q`**: expect `501 passed`. No API key is needed; the tests use scripted fakes and a test-only corpus.
 
 ### Optional: run the agent (needs your own OpenAI API key)
 
@@ -182,7 +182,7 @@ The RAG v1.0 held-out results were seen before the agent was designed (disclosed
 | `src/cite_and_seek/` | RAG pipeline: `corpus.py`, `embedding.py`, `retrieval.py`, `generation.py`, `cli.py` |
 | `src/cite_and_seek/agent/` | The agent: loop, tools, policy, budget, ledger, validator, gate |
 | `src/cite_and_seek/eval/` | Evaluation harness: runs, judge, metrics, owner grading, reports |
-| `tests/` | 497 tests on fakes and a test-only corpus; no network and no golden data |
+| `tests/` | 501 tests on fakes and a test-only corpus; no network and no golden data |
 | `corpus/` | What the system searches: upstream code, tests, migrations, docs, and incident reports with their answers removed |
 | `evaluation/` | Golden question set, split, and incident originals, frozen at `v0.0` |
 | `dev/dev_queries.txt` | Developer-written queries for smoke tests, never golden questions |
