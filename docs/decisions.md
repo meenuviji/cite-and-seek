@@ -417,6 +417,20 @@ An ID that the agent abstained on or halted on has no owner label, and it counts
 **Amended (2026-12-18), held-out gate:** The `--final` refusal in `eval run --system agent` (`agent_run.py`, written before the freeze) is replaced by a once-only check, after the freeze and before any held-out agent run or output. The agent's code, instructions (sha256 `d774d48fb2e56d5880092fdca33d149542ef9f7d6909dab181189cf9b671e982`), settings, limits, retrieval, and judge are unchanged. The held-out run records the commit of that change, and on that commit `git diff 1c7b510` touches only `src/cite_and_seek/eval/agent_run.py` and its tests, apart from committed results and docs.
 **Status:** accepted
 
+## 28. Post-hoc owner check of the held-out agent recoveries
+**Decision:** Recorded on 2026-12-20. An external review on 2026-12-20 noted that the decision 26 verdict rests on unchecked judge labels for exactly the three agent-only recoveries: Q005, Q006, and Q028. The owner therefore grades those three held-out agent answers, from run `20261219T002209Z-agent-ab1b8f3`.
+- **Not blind:** the owner already knows that the judge labelled all three `correct`.
+- **Verdict unchanged:** the check does not change the decision 26 verdict, which stands as preregistered. The check is reported beside the verdict.
+- **Reporting:** RESULTS states the gain under owner labels: the agent's judged-correct count with the owner's label replacing the judge's on these three, minus the RAG arm's 5. Decision 26's tiers apply to that gain:
+  - +3 (all three `correct`): the owner agrees with the verdict.
+  - +1 or +2: the verdict would be inconclusive under owner labels.
+  - 0: the verdict would be not supported under owner labels.
+- **Labels:** `correct`, `partial`, or `incorrect`, by the same standard as decision 15. They are recorded in `results/v2.0-heldout-owner-check.md`, with IDs, labels, and one-line reasons only.
+- **No rerun:** the agent is frozen (decision 27). Nothing is rerun or changed.
+
+**Rationale:** The verdict's +3 gain is exactly the agent-only recoveries, and the agent's held-out judge labels have no owner check (`docs/RESULTS-v2.0.md`, section 9). An owner check of those three answers shows whether the gain depends on judge error. It is reported separately because it is not blind and was not preregistered.
+**Status:** accepted
+
 ## Leakage controls
 Each control lists its status and the point where it is implemented.
 
