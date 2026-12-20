@@ -231,4 +231,4 @@ Claude Code wrote most of the implementation under my review, and Claude in chat
 
 ## Demo
 
-Demo video: `<link>` (file `<filename>`, SHA-256 `<sha256>`).
+Demo video: <https://drive.google.com/file/d/11SO6CRbecB8ntTbwVgMti7OKI-HNENG2/view?usp=sharing> (file `cite-and-seek-demo.mp4`, SHA-256 `63c55c23cd94c19088d03b9220778d021b88f0796ba914d94667652e10a6c1e1`, duration 4:56). Recorded at normal speed (7:08) and played back at 1.5× to fit the 5-minute limit; the video is not in this repository.
