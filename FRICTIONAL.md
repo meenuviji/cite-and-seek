@@ -379,14 +379,14 @@ The packet drafts said the integrity and leakage checks were "not recorded", bec
 
 Evidence: Commit `9e77be6`.
 
-### 38. Two runs of the Frictional audit (2026-12-20)
+### 38. Three runs of the Frictional audit (2026-12-20)
 
-- **Tried / expected:** I ran the Frictional audit tool on this repository, twice.
-- **What happened:** Run 1, on `f8c7c55`, flagged a missing LICENSE and three entries with blank rubric rows, and found no retrospective markers. Run 2, on `4c7fd7d`, found those fixes and flagged the template fields of `VERIFICATION.md` and `PREDICTIONS.md`. The tool cannot score Y1, Y3, Y6 and Y7, because they need course data, and I skipped `--run` because Docker is not set up.
+- **Tried / expected:** I ran the Frictional audit tool on this repository three times.
+- **What happened:** Run 1, on `f8c7c55`, flagged a missing LICENSE and three entries with blank rubric rows, and found no retrospective markers. Run 2, on `4c7fd7d`, found those fixes and flagged the template fields of `VERIFICATION.md` and `PREDICTIONS.md`. The tool cannot score Y1, Y3, Y6 and Y7, because they need course data, and I skipped `--run` because Docker is not set up. Run 3 (on the run-2 fixes commit, `919a1a9`) left one suggestion: record confidence as a number before each run.
 - **What I did:** After run 1, I added the LICENSE, the README headings, ISO dates and retrospective markers, `PREDICTIONS.md` and `VERIFICATION.md`. After run 2, I reformatted `VERIFICATION.md` and `PREDICTIONS.md` into the template fields.
 - **What Claude or another person contributed:** Claude Code found the template fields in the tool's code and drafted the edits from my instructions.
-- **What I understand now / still do not: Making my work correct and making it checkable by someone else are different jobs: the audit found no errors in my results, but several places where a reader could not verify them, like missing template fields and dates it could not read. I still do not know how much a reviewer weighs these structured fields against the content itself.
-- **Evidence and next step:** Evidence: commits `f8c7c55` (audited by run 1) and `4c7fd7d` (the run-1 fixes, audited by run 2). The run-2 fixes are not yet committed. Next, I commit them after my integrity check, as for every commit.
+- **What I understand now / still do not:** Making my work correct and making it checkable by someone else are different jobs: the audit found no errors in my results, but several places where a reader could not verify them, like missing template fields and dates it could not read. I still do not know how much a reviewer weighs these structured fields against the content itself.
+- **Evidence and next step:** Evidence: commits `f8c7c55` (run 1), `4c7fd7d` (run 2) and `919a1a9` (the run-2 fixes, audited by run 3). Next, I commit them after my integrity check, as for every commit. I did not add confidence numbers to PREDICTIONS.md afterwards: my predictions were made without them, and writing numbers now would invent a prediction after seeing the result. Next time I will record a numeric confidence before each run.
 
 ---
 
